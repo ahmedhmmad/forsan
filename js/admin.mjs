@@ -1,6 +1,6 @@
 import { renderGrades } from './grades.mjs';
 import { renderAttendance, renderStaffAttendance } from './attendance.mjs';
-import { supabaseUrl, supabasePublicKey } from '../config.js';
+import { supabaseUrl, supabasePublicKey } from './admin-connection.mjs';
 
 const roles = {
   pending: 'بانتظار التفعيل', superadmin: 'المدير العام', manager: 'مدير',
@@ -478,13 +478,15 @@ async function start() {
     await new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
+      script.integrity = 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV';
+      script.crossOrigin = 'anonymous';
       script.onload = resolve;
       script.onerror = reject;
       document.head.append(script);
     });
   }
   db = globalThis.supabase.createClient(supabaseUrl, supabasePublicKey, {
-    auth: { storage: sessionStorage, detectSessionInUrl: false },
+    auth: { storage: sessionStorage, storageKey: 'forsan-admin-session', detectSessionInUrl: false },
   });
   db.auth.onAuthStateChange((event) => {
     if (['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT'].includes(event)) {

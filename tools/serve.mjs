@@ -22,6 +22,8 @@ const assets = new Map([
   ['/js/grade-reports-preview.mjs', ['js/grade-reports-preview.mjs', 'text/javascript']],
   ['/js/exam-preview.mjs', ['js/exam-preview.mjs', 'text/javascript']],
   ['/admin.html', ['admin.html', 'text/html']],
+  ['/admin-live.html', ['admin-live.html', 'text/html']],
+  ['/js/admin-connection.mjs', ['js/admin-connection.mjs', 'text/javascript']],
   ['/students-preview.html', ['students-preview.html', 'text/html']],
   ['/teachers-preview.html', ['teachers-preview.html', 'text/html']],
   ['/staff-attendance-preview.html', ['staff-attendance-preview.html', 'text/html']],

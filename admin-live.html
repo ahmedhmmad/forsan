@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>الإدارة | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/admin.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin-live.html" aria-current="page">السجلات الفعلية</a>
+      <a href="admin.html">لوحة المعاينة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner">
+        <div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>إدارة سجلات المركز</h1></div>
+        <span class="home-preview-label">دخول الموظفين</span>
+      </header>
+      <p id="admin-status" role="status">جارٍ تجهيز اتصال تسجيل الدخول…</p>
+      <form id="login" class="period admin-form" hidden>
+        <h2>تسجيل الدخول</h2>
+        <label>البريد الإلكتروني <input type="email" name="email" dir="ltr" autocomplete="username" required></label>
+        <label>كلمة المرور <input type="password" name="password" dir="ltr" autocomplete="current-password" required></label>
+        <button type="submit">دخول</button>
+      </form>
+      <section id="workspace" class="period home-access" aria-label="السجلات الفعلية" hidden>
+        <div class="admin-toolbar"><span id="identity"></span><button type="button" id="logout">تسجيل الخروج</button></div>
+        <nav id="sections" class="dashboard-nav" aria-label="الوحدات المتاحة لهذا الحساب"></nav>
+        <div id="records"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
