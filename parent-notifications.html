@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>إشعارات أولياء الأمور | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/messaging-preview.mjs"></script>
+  <script type="module" src="js/admin-shell.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner center-preview register-preview" data-preview="parent-notifications">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner"><div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>إشعارات أولياء الأمور</h1><p>اختر المستلمين وراجع الرسالة قبل تسجيل المحاكاة محليًا. هذه معاينة بلا إرسال فعلي.</p></div><span class="home-preview-label">بيانات تجريبية</span></header>
+<form id="notification-form" class="period admin-form module-form">
+  <label>القالب <select name="template" required></select></label>
+  <label>الشعبة <select name="section"><option value="">كل الشعب</option><option>السابع (أ)</option><option>الثامن (أ)</option></select></label>
+  <fieldset><legend>الطلاب المشمولون بالإشعار</legend><div id="message-recipients"></div></fieldset>
+  <label>نص الإشعار <textarea name="body" required rows="5" maxlength="1500"></textarea></label>
+  <div class="admin-toolbar">
+    <button id="notification-preview" type="button">معاينة الإشعار</button>
+    <button type="submit" id="notification-save" disabled>تسجيل المحاكاة في السجل</button>
+  </div>
+  <p id="message-status" role="status"></p>
+</form>
+<section class="period module-register" id="notification-results" aria-live="polite" hidden>
+  <h2>الإشعارات حسب ولي الأمر</h2><div id="message-preview"></div>
+</section>
+    </main>
+  </div>
+</body>
+</html>

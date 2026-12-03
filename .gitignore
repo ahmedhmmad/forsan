@@ -1,0 +1,8 @@
+/files/
+.env
+.env.*
+/evaluation/
+
+/config.local.js
+/__pycache__/
+/tools/__pycache__/

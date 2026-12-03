@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>الهيكل الدراسي | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/structure-preview.mjs"></script>
+  <script type="module" src="js/admin-shell.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner center-preview register-preview" data-preview="school-structure">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner"><div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>المراحل والصفوف والشعب والقاعات</h1>
+        <p>عرّف الهيكل الدراسي واربط كل صف بمرحلة وكل شعبة بصف وقاعة.</p>
+      </div><span class="home-preview-label">بيانات تجريبية</span></header>
+      <nav class="admin-toolbar exam-mode" aria-label="أقسام الهيكل الدراسي">
+        <button type="button" data-structure="stages">المراحل</button>
+        <button type="button" data-structure="grades">الصفوف</button>
+        <button type="button" data-structure="sections">الشعب</button>
+        <button type="button" data-structure="rooms">القاعات</button>
+      </nav>
+      <section class="period module-register">
+        <h2 id="structure-title"></h2>
+        <form id="structure-form" class="admin-form module-form">
+          <div id="structure-fields" class="exam-filters"></div>
+          <div class="admin-toolbar">
+            <button type="submit" id="structure-save">إضافة</button>
+            <button type="button" id="structure-cancel" hidden>إلغاء التعديل</button>
+          </div>
+        </form>
+        <p id="structure-status" role="status"></p>
+        <div class="admin-table" id="structure-list"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

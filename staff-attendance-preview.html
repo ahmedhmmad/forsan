@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>دوام الموظفين | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/directory-preview.mjs"></script>
+  <script type="module" src="js/admin-shell.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner center-preview register-preview" data-preview="staff-attendance-preview">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner"><div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>دوام الموظفين</h1><p>سجّل الدوام اليومي للكادر، وراجع ملخص الحضور والغياب خلال فترة.</p></div><span class="home-preview-label">بيانات تجريبية</span></header>
+<section class="period module-register">
+  <h2>كشف الدوام اليومي</h2>
+  <form class="admin-form module-form" id="attendance-form">
+    <label class="preview-field">تاريخ الدوام <input type="date" id="attendance-day" required></label>
+    <div class="admin-table" id="attendance-list"></div>
+    <button type="submit">حفظ كشف اليوم</button>
+    <p id="attendance-status" role="status"></p>
+  </form>
+</section>
+<section class="period module-register">
+  <h2>تقرير الدوام حسب الفترة</h2>
+  <form class="admin-form module-form" id="attendance-report">
+    <div class="exam-filters">
+      <label>من <input type="date" name="from" required></label>
+      <label>إلى <input type="date" name="to" required></label>
+    </div>
+    <button type="submit">عرض التقرير</button>
+  </form>
+  <p id="attendance-report-status" role="status"></p>
+  <div class="admin-table" id="attendance-report-list"></div>
+</section>
+    </main>
+  </div>
+</body>
+</html>

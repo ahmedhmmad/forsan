@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>جدول الاحتياط | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/admin-pages-preview.mjs"></script>
+  <script type="module" src="js/admin-shell.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner center-preview register-preview" data-preview="substitution-schedule">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner"><div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>جدول الاحتياط</h1><p>وزّع تغطية حصص المعلمين الغائبين واعرض جدول الاحتياط حسب التاريخ.</p></div><span class="home-preview-label">بيانات تجريبية</span></header>
+<details class="period module-entry">
+  <summary>إضافة سجل</summary>
+  <form class="admin-form module-form" id="record-form">
+    <label>التاريخ <input name="date" type="date" required></label>
+    <label>الفترة <select name="shift"><option>التوجيهي الصباحي</option><option>الفترة الثانية</option></select></label>
+    <label>الحصة <select name="period"><option>الأولى</option><option>الثانية</option><option>الثالثة</option><option>الرابعة</option><option>الخامسة</option></select></label>
+    <label>الشعبة <select name="section"><option>التوجيهي (أ)</option><option>التوجيهي (ب)</option><option>السابع (أ)</option><option>الثامن (أ)</option></select></label>
+    <label>المادة <input name="subject" type="text" required></label>
+    <label>المعلّم الغائب <select name="absent"><option>معلّم تجريبي ١</option><option>معلّمة تجريبية ٢</option><option>معلّم تجريبي ٣</option></select></label>
+    <label>المعلّم البديل <select name="substitute"><option>معلّم تجريبي ١</option><option>معلّمة تجريبية ٢</option><option>معلّم تجريبي ٣</option></select></label>
+    <button type="submit">حفظ السجل</button>
+  </form>
+</details>
+<section class="period module-register" aria-labelledby="register-title">
+  <h2 id="register-title">السجل</h2>
+  <div class="exam-filters">
+    <label>اليوم <input id="record-day" type="date"></label>
+    <label>الشهر <input id="record-month" type="month"></label>
+    <label>بحث <input id="record-search" type="search"></label>
+    <label id="filter-label"><span id="filter-title"></span><select id="record-filter"></select></label>
+  </div>
+  <div class="admin-table" id="record-list"></div>
+  <p id="record-status" role="status"></p>
+</section>
+<div class="admin-toolbar"><button type="button" data-preview-print>طباعة السجل المعروض</button></div>
+
+    </main>
+  </div>
+</body>
+</html>

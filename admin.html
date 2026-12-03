@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>الإدارة | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/admin-shell.mjs"></script>
+  <script type="module" src="js/admin-home.mjs"></script>
+  <script type="module" src="js/directory-preview.mjs"></script>
+  <script type="module" src="js/student-attendance-preview.mjs"></script>
+</head>
+<body class="dashboard admin-home">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner">
+        <div>
+          <p class="home-eyebrow">لوحة إدارة المركز</p>
+          <h1>مرحبًا بك في فرسان الغد</h1>
+          <p><time id="home-date"></time></p>
+        </div>
+        <span class="home-preview-label">بيانات تجريبية</span>
+      </header>
+
+      <section aria-labelledby="daily-indicators" class="home-section">
+        <header class="home-section-heading">
+          <h2 id="daily-indicators">مؤشرات اليوم</h2>
+          <div class="home-refresh">
+            <p id="home-updated" role="status"></p>
+            <button type="button" id="home-refresh">تحديث العرض</button>
+          </div>
+        </header>
+        <div class="home-grid">
+          <a class="home-card home-alert" href="absence.html"><span>الغياب اليوم</span><strong id="student-absence-count">—</strong><p id="student-absence-caption">من كشف الحضور التجريبي</p></a>
+          <a class="home-card" href="staff-attendance-preview.html"><span>دوام الموظفين</span><strong id="demo-staff-count">3</strong><p>أعضاء الكادر في كشف الدوام التجريبي</p></a>
+          <a class="home-card" href="teacher-permissions.html"><span>أذونات المعلمين اليوم</span><strong>1</strong><p>إذن بانتظار المراجعة في المثال</p></a>
+          <a class="home-card" href="message-log.html"><span>إشعارات أولياء الأمور</span><strong>3</strong><p>رسائل محاكاة في سجل التواصل</p></a>
+          <a class="home-card" href="admin-admissions.html"><span>طلبات التسجيل</span><strong>14</strong><p>خلال آخر 7 أيام في البيانات التجريبية</p></a>
+          <a class="home-card home-alert" href="school-structure.html"><span>الشعب الممتلئة</span><strong>3</strong><p>راجع السعة وتوزيع القاعات</p></a>
+        </div>
+      </section>
+
+      <section aria-labelledby="center-summary" class="home-section">
+        <header class="home-section-heading"><h2 id="center-summary">ملخص المركز</h2></header>
+        <div class="home-grid home-summary-grid">
+          <a class="home-card" href="students-preview.html"><span>الطلاب</span><strong id="demo-student-count">3</strong><p>طلاب في بيانات المثال</p></a>
+          <a class="home-card" href="teachers-preview.html"><span>الهيئة التدريسية</span><strong id="demo-teacher-count">2</strong><p>معلّمًا ومعلّمة في بيانات المثال</p></a>
+          <a class="home-card" href="classroom-visits.html"><span>الزيارات الإشرافية</span><strong>13</strong><p>منها 4 زيارات للمتابعة</p></a>
+          <a class="home-card" href="lesson-preparation.html"><span>دفتر متابعة التحضير</span><strong>8</strong><p>مراجعات مسجّلة في بيانات المثال</p></a>
+        </div>
+      </section>
+
+      <section class="home-section" aria-labelledby="home-grades">
+        <header class="home-section-heading"><h2 id="home-grades">الاختبارات والدرجات</h2></header>
+        <div class="home-grid home-report-links">
+          <a class="home-card" href="grade-sheet.html"><strong>كشف الدرجات</strong><p>استعرض درجات كل طالب في بنود المادة ومجموعه.</p></a>
+          <a class="home-card" href="top-students.html"><strong>تقرير الأوائل</strong><p>رتّب الطلاب حسب مجموع الدرجات في المواد المرصودة ضمن الشعبة والفصل.</p></a>
+          <a class="home-card" href="grading-progress.html"><strong>متابعة الرصد</strong><p>اعرض اكتمال الرصد لكل معلّم ومادة وبند اختبار.</p></a>
+        </div>
+      </section>
+
+      <section class="period home-access" id="admin-access" aria-labelledby="admin-access-title">
+        <h2 id="admin-access-title">إدارة السجلات التجريبية</h2>
+        <div class="admin-toolbar">
+          <a href="students-preview.html">إدارة الطلاب</a>
+          <a href="teachers-preview.html">إدارة المعلمين</a>
+          <a href="staff-attendance-preview.html">دوام الموظفين</a>
+          <a href="admin-admissions.html">طلبات التسجيل</a>
+          <a href="school-structure.html">الصفوف والشعب</a>
+          <a href="supervision.html">المعلمون والإشراف</a>
+          <a href="permissions-preview.html">صلاحيات الموظفين</a>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+
+

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>سجل التدقيق | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/access-preview.mjs"></script>
+  <script type="module" src="js/admin-shell.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner center-preview register-preview" data-preview="audit-preview">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner"><div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>سجل التدقيق</h1><p>راجع تغييرات الصلاحيات التي أجريتها في هذه المعاينة.</p></div><span class="home-preview-label">بيانات تجريبية</span></header>
+<section class="period module-register">
+  <div class="exam-filters"><label>بحث في السجل <input type="search" id="audit-search"></label></div>
+  <p id="access-status" role="status"></p>
+  <div class="admin-table"><table>
+    <thead><tr><th scope="col">الوقت</th><th scope="col">الحساب</th><th scope="col">الشاشة</th><th scope="col">الوصول السابق</th><th scope="col">الوصول الجديد</th></tr></thead>
+    <tbody id="audit-rows"></tbody>
+  </table></div>
+</section>
+    </main>
+  </div>
+</body>
+</html>

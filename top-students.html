@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تقرير الأوائل | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/grade-reports-preview.mjs"></script>
+  <script type="module" src="js/admin-shell.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner center-preview grade-report-page register-preview" data-preview="top-students">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner"><div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>تقرير الأوائل</h1><p>رتّب الطلاب حسب مجموع الدرجات في المواد المرصودة ضمن الشعبة والفصل.</p></div><span class="home-preview-label">بيانات تجريبية</span></header>
+      <section class="period module-register">
+        <form id="grade-report-filters" class="admin-form module-form">
+          <div class="exam-filters">
+            <label>الصف <select name="grade"></select></label>
+            <label>الشعبة <select name="section"></select></label>
+            <label>الفصل الدراسي <select name="term"></select></label>
+            
+          </div>
+        </form>
+        <div class="admin-toolbar grade-report-actions" aria-label="تصدير التقرير">
+          <button type="button" data-grade-export="excel" disabled>تصدير Excel</button>
+          <button type="button" data-grade-export="pdf" disabled>تنزيل PDF</button>
+          <button type="button" data-grade-export="print" disabled>طباعة</button>
+        </div>
+        <p id="grade-export-status" role="status"></p>
+        <p id="grade-print-filters" class="grade-print-only"></p>
+        <p id="grade-report-status" role="status"></p>
+        <div id="grade-report-list" class="admin-table"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

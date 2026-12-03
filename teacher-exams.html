@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>رصد الاختبارات للمعلم | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/exam-preview.mjs"></script>
+  <script type="module" src="js/admin-shell.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner exam-preview" data-exam-role="teacher">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner"><div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>رصد الاختبارات للمعلم</h1>
+        <p>اختر إحدى الشعب والمواد المسندة إليك لرصد درجاتها التجريبية.</p>
+      </div><span class="home-preview-label">بيانات تجريبية</span></header>
+
+      <section class="period exam-list">
+        <form class="exam-filters" id="exam-filters" aria-label="اختيار كشف الاختبارات">
+          <label>الصف <select name="grade"></select></label>
+          <label>الشعبة <select name="section"></select></label>
+          <label>المادة <select name="subject"></select></label>
+          <label>الفصل الدراسي <select name="term"></select></label>
+        </form>
+        <h2 id="exam-panel-title"></h2>
+        <form id="exam-workspace">
+          <div id="exam-panel"></div>
+          <div class="admin-toolbar" id="exam-actions"></div>
+          <p id="exam-status" role="status"></p>
+        </form>
+      </section>
+      <noscript>فعّل JavaScript لتجربة توزيع الدرجات والرصد.</noscript>
+    </main>
+  </div>
+</body>
+</html>
+

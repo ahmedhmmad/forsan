@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>إعدادات المركز | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/settings-preview.mjs"></script>
+  <script type="module" src="js/admin-shell.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner center-preview register-preview" data-preview="center-settings">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner"><div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>إعدادات المركز</h1><p>حرّر بيانات المركز وراجع ظهورها في ترويسة نموذج التقرير وتذييله.</p></div><span class="home-preview-label">بيانات تجريبية</span></header>
+<form id="settings-form" class="period admin-form module-form">
+  <label>اسم المركز <input name="name" required maxlength="120"></label>
+  <label>السطر التعريفي للتقارير <input name="subtitle" maxlength="120"></label>
+  <label>اسم المدير أو المديرة <input name="principal" required maxlength="100"></label>
+  <label>اسم المشرف التربوي <input name="supervisor" maxlength="100"></label>
+  <label>العنوان <input name="address" maxlength="150"></label>
+  <label>بيانات التواصل للتقارير <input name="contact" maxlength="150"></label>
+  <button type="submit">حفظ الإعدادات</button>
+  <p id="settings-status" role="status"></p>
+</form>
+<section class="period module-register">
+  <h2>معاينة ترويسة التقرير</h2>
+  <p><strong id="preview-name"></strong></p><p id="preview-subtitle"></p><p id="preview-year"></p>
+  <h3>التوقيعات والتذييل</h3>
+  <p id="preview-staff"></p><p id="preview-contact"></p>
+</section>
+    </main>
+  </div>
+</body>
+</html>

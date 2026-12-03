@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>العام الدراسي | مركز فرسان الغد التعليمي</title>
+  <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/settings-preview.mjs"></script>
+  <script type="module" src="js/admin-shell.mjs"></script>
+</head>
+<body class="dashboard admin-home admin-inner center-preview register-preview" data-preview="academic-year">
+  <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
+    <a class="site-brand" href="admin.html" aria-label="مركز فرسان الغد التعليمي — لوحة الإدارة">
+      <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
+      <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
+    </a>
+    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
+      <a href="admin.html">لوحة الإدارة</a>
+    </nav>
+  </aside>
+  <div class="dashboard-main">
+    <main class="dashboard-content">
+      <header class="home-banner admin-page-banner"><div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>العام الدراسي</h1><p>ضبط تواريخ العام والفصلين وربط نطاق العطل بالعام المحدد.</p></div><span class="home-preview-label">بيانات تجريبية</span></header>
+<form id="settings-form" class="period admin-form module-form">
+  <div class="preview-grid">
+    <fieldset class="period"><legend>العام الدراسي</legend>
+      <label>اسم العام الدراسي <input name="name" required maxlength="30" dir="ltr"></label>
+      <label>بداية العام <input name="start" type="date" required></label>
+      <label>نهاية العام <input name="end" type="date" required></label>
+    </fieldset>
+    <fieldset class="period"><legend>الفصل الأول</legend>
+      <label>البداية <input name="firstStart" type="date" required></label>
+      <label>النهاية <input name="firstEnd" type="date" required></label>
+    </fieldset>
+    <fieldset class="period"><legend>الفصل الثاني</legend>
+      <label>البداية <input name="secondStart" type="date" required></label>
+      <label>النهاية <input name="secondEnd" type="date" required></label>
+    </fieldset>
+  </div>
+  <button type="submit">حفظ العام الدراسي</button>
+  <p id="settings-status" role="status"></p>
+</form>
+    </main>
+  </div>
+</body>
+</html>

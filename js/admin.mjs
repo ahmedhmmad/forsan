@@ -1,0 +1,533 @@
+import { renderGrades } from './grades.mjs';
+import { renderAttendance, renderStaffAttendance } from './attendance.mjs';
+import { supabaseUrl, supabasePublicKey } from '../config.js';
+
+const roles = {
+  pending: 'بانتظار التفعيل', superadmin: 'المدير العام', manager: 'مدير',
+  registrar: 'مسؤول التسجيل', supervisor: 'مشرف', teacher: 'معلم',
+  parent: 'ولي أمر', student: 'طالب',
+};
+const datasets = {
+  students: {
+    label: 'الطلاب', singular: 'طالب',
+    fields: [
+      ['full_name', 'اسم الطالب', 160, true], ['grade', 'الصف', 80, true],
+      ['class_name', 'الشعبة', 80], ['phone', 'هاتف ولي الأمر', 32],
+    ],
+  },
+  teachers: {
+    label: 'المعلمون', singular: 'معلم',
+    fields: [['full_name', 'اسم المعلم', 160, true], ['specialty', 'التخصص', 100], ['phone', 'الهاتف', 32]],
+  },
+  attendance: { label: 'الحضور والغياب' },
+  staffAttendance: { label: 'دوام الموظفين' },
+  sections: { label: 'الصفوف والشعب' },
+  grades: { label: 'الدرجات' },
+  admission_requests: {
+    label: 'طلبات التسجيل',
+    fields: [
+      ['guardian_name', 'ولي الأمر'], ['student_name', 'الطالب'], ['phone', 'الهاتف'],
+      ['stage', 'المرحلة'], ['notes', 'الملاحظات'], ['created_at', 'تاريخ الطلب'],
+    ],
+  },
+  profiles: { label: 'الصلاحيات', fields: [['display_name', 'الاسم', 160]] },
+};
+const pageSize = 30;
+const admissionStatus = { pending: 'قيد المراجعة', accepted: 'مقبول', rejected: 'مرفوض' };
+const login = document.querySelector('#login');
+const workspace = document.querySelector('#workspace');
+const sections = document.querySelector('#sections');
+const records = document.querySelector('#records');
+const status = document.querySelector('#admin-status');
+const logout = document.querySelector('#logout');
+let db;
+let profile;
+let identityVersion = 0;
+let viewVersion = 0;
+
+function add(parent, tag, text = '') {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+
+function button(parent, title, action) {
+  const control = add(parent, 'button', title);
+  control.type = 'button';
+  control.addEventListener('click', action);
+  return control;
+}
+
+function field(form, key, label, maxLength, required = false) {
+  const input = add(add(form, 'label', label), 'input');
+  input.name = key;
+  input.maxLength = maxLength;
+  input.required = required;
+  if (key === 'phone') {
+    input.type = 'tel';
+    input.dir = 'ltr';
+  }
+  return input;
+}
+
+function allowed(resource, editing = false) {
+  if (resource === 'admission_requests') {
+    return !editing && ['superadmin', 'manager', 'registrar'].includes(profile?.role);
+  }
+  if (profile?.role === 'superadmin') return true;
+  if (resource === 'grades') return profile?.role === 'teacher';
+  if (resource === 'staffAttendance') return Boolean(profile?.[editing ? 'teachers_write' : 'teachers_read']);
+  if (resource === 'attendance') return Boolean(profile?.[editing ? 'students_write' : 'students_read']);
+  if (resource === 'sections') return !editing && Boolean(profile?.students_read);
+  return resource !== 'profiles' && Boolean(profile?.[resource + (editing ? '_write' : '_read')]);
+}
+
+async function loadIdentity(session) {
+  const version = ++identityVersion;
+  ++viewVersion;
+  profile = null;
+  records.replaceChildren();
+  sections.replaceChildren();
+  workspace.hidden = true;
+  login.hidden = Boolean(session);
+  status.textContent = session ? 'جارٍ التحقق من الصلاحيات…' : '';
+  if (!session) return;
+
+  const result = await db.from('profiles').select().eq('id', session.user.id).maybeSingle();
+  if (version !== identityVersion) return;
+  profile = result.data;
+  workspace.hidden = false;
+  document.querySelector('#identity').textContent = session.user.email;
+  if (result.error || !profile) {
+    status.textContent = 'تعذر تحميل ملف الحساب. تحقق من إعداد قاعدة البيانات.';
+    return;
+  }
+
+  document.querySelector('#identity').textContent = (profile.display_name || session.user.email) + ' · ' + roles[profile.role];
+  const resources = Object.keys(datasets).filter((resource) => allowed(resource));
+  status.textContent = profile.role === 'pending'
+    ? 'الحساب بانتظار التفعيل من المدير العام.'
+    : resources.length ? '' : 'لم تُمنح صلاحية للوحدات المتاحة بعد.';
+  for (const resource of resources) {
+    const tab = button(sections, datasets[resource].label, () => openSection(resource));
+    tab.dataset.resource = resource;
+  }
+  if (resources.length) openSection(resources[0]);
+}
+
+function openSection(resource, selectedClass) {
+  if (!allowed(resource)) return;
+  ++viewVersion;
+  for (const tab of sections.children) {
+    if (tab.dataset.resource === resource) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  records.replaceChildren();
+  const schema = datasets[resource];
+  const section = add(records, 'section');
+  section.className = 'period';
+  add(section, 'h2', schema.label);
+  if (resource === 'grades') {
+    renderGrades(section, db, profile.role === 'superadmin');
+    return;
+  }
+  if (resource === 'staffAttendance') {
+    renderStaffAttendance(section, db, allowed(resource, true));
+    return;
+  }
+  if (resource === 'attendance') {
+    renderAttendance(section, db, allowed(resource, true));
+    return;
+  }
+  if (resource === 'sections') {
+    renderSections(section);
+    return;
+  }
+  const tools = add(section, 'form');
+  tools.className = 'admin-toolbar';
+  if (resource === 'students' && selectedClass) {
+    add(tools, 'span', 'الطلاب النشطون في ' + selectedClass.name);
+    button(tools, 'كل الطلاب', () => openSection('students'));
+  }
+  const search = add(add(tools, 'label', 'البحث بالاسم'), 'input');
+  search.type = 'search';
+  search.maxLength = 160;
+  const submit = add(tools, 'button', 'بحث');
+  submit.type = 'submit';
+
+  const editor = add(section, 'div');
+  const listing = add(section, 'div');
+  let page = 0;
+  let filter = '';
+  let request = 0;
+  let saving = false;
+  if (resource !== 'profiles' && allowed(resource, true) && !selectedClass) {
+    button(tools, 'إضافة ' + schema.singular, () => showEditor());
+  }
+
+  async function refresh() {
+    const currentRequest = ++request;
+    listing.replaceChildren();
+    const message = add(listing, 'p', 'جارٍ تحميل السجلات…');
+    message.setAttribute('role', 'status');
+    const nameKey = schema.fields[0][0];
+    const admissions = resource === 'admission_requests';
+    let query = db.from(resource).select('*', { count: 'exact' });
+    query = admissions ? query.order('created_at', { ascending: false }) : query.order(nameKey);
+    query = query.order('id');
+    if (resource === 'teachers') query = query.eq('is_teacher', true);
+    if (resource === 'students' && selectedClass) {
+      query = query.eq('grade', selectedClass.grade).eq('class_name', selectedClass.name).eq('active', true);
+    }
+    if (filter) query = query.ilike(nameKey, '%' + filter.replace(/[\\%_*]/g, (char) => '\\' + char) + '%');
+    const result = await query.range(page * pageSize, (page + 1) * pageSize - 1);
+    if (!section.isConnected || currentRequest !== request) return;
+    if (result.error) {
+      message.textContent = 'تعذر تحميل السجلات.';
+      button(listing, 'إعادة المحاولة', refresh);
+      return;
+    }
+    if (!result.data.length) {
+      message.textContent = 'لا توجد سجلات مطابقة.';
+      return;
+    }
+    message.textContent = 'إجمالي السجلات ' + result.count;
+    const scroll = add(listing, 'div');
+    scroll.className = 'admin-table';
+    const table = add(scroll, 'table');
+    table.setAttribute('aria-label', schema.label);
+    const header = add(add(table, 'thead'), 'tr');
+    for (const [, label] of schema.fields) add(header, 'th', label).scope = 'col';
+    add(header, 'th', resource === 'profiles' ? 'الدور' : 'الحالة').scope = 'col';
+    if (admissions) add(header, 'th', 'المراجعة').scope = 'col';
+    const editable = allowed(resource, true);
+    if (editable) add(header, 'th', 'الإجراء').scope = 'col';
+    const body = add(table, 'tbody');
+    for (const item of result.data) {
+      const row = add(body, 'tr');
+      for (const [key] of schema.fields) {
+        const value = key === 'created_at'
+          ? new Date(item[key]).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })
+          : item[key];
+        const cell = add(row, 'td', value || '—');
+        if (key === 'phone') cell.dir = 'ltr';
+      }
+      if (admissions) {
+        add(row, 'td', admissionStatus[item.status] || '—');
+        const cell = add(row, 'td');
+        if (item.status === 'pending') {
+          button(cell, 'مراجعة الطلب', () => showAdmissionReview(item))
+            .setAttribute('aria-label', 'مراجعة طلب ' + item.student_name);
+        } else {
+          add(cell, 'span', item.review_note || '—');
+        }
+        const reference = add(cell, 'details');
+        add(reference, 'summary', 'الرقم المرجعي');
+        add(reference, 'bdi', item.id).dir = 'ltr';
+      } else {
+        add(row, 'td', resource === 'profiles' ? roles[item.role] : item.active ? 'نشط' : 'غير نشط');
+      }
+      if (editable) {
+        const cell = add(row, 'td');
+        if (item.role !== 'superadmin') {
+          const edit = button(cell, 'تعديل', () => showEditor(item));
+          edit.setAttribute('aria-label', 'تعديل ' + (item.full_name || item.display_name || item.id));
+          if (resource === 'profiles' && !item.display_name) cell.append(' ' + item.id);
+        }
+      }
+    }
+    const pagination = add(listing, 'div');
+    pagination.className = 'admin-toolbar';
+    button(pagination, 'السابق', () => { page--; refresh(); }).disabled = page === 0;
+    add(pagination, 'span', 'صفحة ' + (page + 1));
+    button(pagination, 'التالي', () => { page++; refresh(); }).disabled = (page + 1) * pageSize >= result.count;
+  }
+
+  function showAdmissionReview(item) {
+    if (saving) return;
+    editor.replaceChildren();
+    const form = add(editor, 'form');
+    form.className = 'admin-form admin-editor';
+    add(form, 'h3', 'مراجعة طلب ' + item.student_name);
+    add(form, 'p', 'المرحلة المطلوبة: ' + item.stage);
+    const grade = field(form, 'grade', 'الصف الدراسي عند القبول', 80);
+    const note = field(form, 'note', 'ملاحظة المراجعة (اختياري)', 500);
+    const actions = add(form, 'div');
+    actions.className = 'admin-toolbar';
+    const accept = button(actions, 'قبول الطلب', () => review('accepted'));
+    const reject = button(actions, 'رفض الطلب', () => review('rejected'));
+    const cancel = button(actions, 'إلغاء', () => editor.replaceChildren());
+    const feedback = add(form, 'p');
+    feedback.setAttribute('role', 'status');
+    form.addEventListener('submit', (event) => event.preventDefault());
+    grade.focus();
+
+    async function review(decision) {
+      if (saving) return;
+      grade.required = decision === 'accepted';
+      if (grade.required && !grade.value.trim()) {
+        feedback.textContent = 'أدخل الصف الدراسي لقبول الطلب.';
+        grade.focus();
+        return;
+      }
+      if (!form.reportValidity()) return;
+      saving = true;
+      const controls = [grade, note, accept, reject, cancel];
+      controls.forEach((control) => { control.disabled = true; });
+      feedback.textContent = 'جارٍ حفظ القرار…';
+      try {
+        const { error } = await db.rpc('review_admission_request', {
+          request_id: item.id, decision, student_grade: grade.value.trim(), decision_note: note.value.trim(),
+        });
+        if (!section.isConnected) return;
+        if (error?.message === 'admission_already_reviewed') {
+          feedback.textContent = 'سبق البت في الطلب. تم تحديث القائمة.';
+          await refresh();
+          return;
+        }
+        if (error?.message === 'admission_multiple_students') {
+          feedback.textContent = 'يوجد أكثر من سجل مطابق. راجع السجلات المكررة في قائمة الطلاب قبل القبول.';
+          return;
+        }
+        if (error) throw error;
+        editor.replaceChildren();
+        const outcome = add(editor, 'p', decision === 'accepted'
+          ? 'تم قبول الطلب وربطه بسجل الطالب.'
+          : 'تم رفض الطلب.');
+        outcome.setAttribute('role', 'status');
+        await refresh();
+      } catch {
+        feedback.textContent = 'تعذر تأكيد حفظ القرار. حاول مجددًا.';
+      } finally {
+        saving = false;
+        controls.forEach((control) => { control.disabled = false; });
+      }
+    }
+  }
+
+  async function showEditor(item) {
+    if (saving) return;
+    editor.replaceChildren();
+    let sectionOptions = [];
+    if (resource === 'students') {
+      const pending = add(editor, 'p', 'جارٍ تحميل الصفوف والشعب…');
+      const result = await db.from('class_sections').select('grade,name').order('sort_order');
+      if (!pending.isConnected) return;
+      if (result.error || !result.data.length) {
+        pending.textContent = 'تعذر تحميل إعدادات الصفوف والشعب.';
+        return;
+      }
+      sectionOptions = result.data;
+      editor.replaceChildren();
+    }
+    const form = add(editor, 'form');
+    form.className = 'admin-form admin-editor';
+    add(form, 'h3', item ? 'تعديل السجل' : 'إضافة ' + schema.singular);
+    for (const [key, label, size, required] of schema.fields) {
+      if (resource === 'students' && ['grade', 'class_name'].includes(key)) {
+        const select = add(add(form, 'label', label), 'select');
+        select.name = key;
+        select.required = required;
+      } else {
+        field(form, key, label, size, required).value = item?.[key] || '';
+      }
+    }
+    if (resource === 'students') {
+      const grade = form.elements.grade;
+      const section = form.elements.class_name;
+      const gradeNames = ['التمهيدي', 'الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس',
+        'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
+      add(grade, 'option', 'اختر الصف').value = '';
+      for (const code of new Set(sectionOptions.map((entry) => entry.grade))) {
+        const title = gradeNames[code] ?? code.replace(/^11 /, 'الحادي عشر ');
+        add(grade, 'option', title).value = code;
+      }
+      grade.value = item?.grade ?? '';
+      function updateSections(selected = '') {
+        section.replaceChildren();
+        add(section, 'option', 'بلا شعبة').value = '';
+        for (const entry of sectionOptions.filter((entry) => entry.grade === grade.value)) {
+          add(section, 'option', entry.name).value = entry.name;
+        }
+        section.value = selected;
+      }
+      grade.addEventListener('change', () => updateSections());
+      updateSections(item?.class_name);
+    }
+    if (resource === 'profiles') {
+      const role = add(add(form, 'label', 'الدور'), 'select');
+      role.name = 'role';
+      for (const [key, label] of Object.entries(roles)) {
+        if (key !== 'superadmin') add(role, 'option', label).value = key;
+      }
+      role.value = item.role;
+      for (const [key, label] of Object.entries({ students: 'الطلاب', teachers: 'المعلمون' })) {
+        const permission = add(add(form, 'label', 'صلاحية ' + label), 'select');
+        permission.name = key;
+        for (const [value, text] of [['none', 'بلا صلاحية'], ['read', 'قراءة'], ['write', 'قراءة وتعديل']]) {
+          add(permission, 'option', text).value = value;
+        }
+        permission.value = item[key + '_write'] ? 'write' : item[key + '_read'] ? 'read' : 'none';
+      }
+      const updatePermissionInputs = () => {
+        const restricted = ['pending', 'parent', 'student'].includes(role.value);
+        for (const key of ['students', 'teachers']) {
+          form.elements[key].disabled = restricted;
+          if (restricted) form.elements[key].value = 'none';
+        }
+      };
+      role.addEventListener('change', updatePermissionInputs);
+      updatePermissionInputs();
+    } else {
+      const active = add(add(form, 'label', 'الحالة'), 'select');
+      active.name = 'active';
+      add(active, 'option', 'نشط').value = 'true';
+      add(active, 'option', 'غير نشط').value = 'false';
+      active.value = String(item?.active ?? true);
+    }
+    const actions = add(form, 'div');
+    actions.className = 'admin-toolbar';
+    const save = add(actions, 'button', 'حفظ');
+    save.type = 'submit';
+    const cancel = button(actions, 'إلغاء', () => editor.replaceChildren());
+    const message = add(form, 'p');
+    message.setAttribute('role', 'status');
+    form.elements[schema.fields[0][0]].focus();
+
+    const version = viewVersion;
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (saving) return;
+      const values = Object.fromEntries(schema.fields.map(([key]) => [key, form.elements[key].value.trim()]));
+      if (schema.fields.some(([key, , , required]) => required && !values[key])) {
+        message.textContent = 'أكمل الحقول المطلوبة.';
+        return;
+      }
+      if (resource === 'profiles') {
+        values.role = form.elements.role.value;
+        for (const key of ['students', 'teachers']) {
+          values[key + '_read'] = form.elements[key].value !== 'none';
+          values[key + '_write'] = form.elements[key].value === 'write';
+        }
+      } else {
+        values.active = form.elements.active.value === 'true';
+      }
+      saving = save.disabled = cancel.disabled = true;
+      message.textContent = 'جارٍ الحفظ…';
+      const mutation = item ? db.from(resource).update(values).eq('id', item.id) : db.from(resource).insert(values);
+      const result = await mutation.select('id').single();
+      if (version !== viewVersion) return;
+      saving = save.disabled = cancel.disabled = false;
+      if (result.error) {
+        message.textContent = 'تعذر الحفظ. تحقق من البيانات والصلاحية.';
+        return;
+      }
+      editor.replaceChildren();
+      add(editor, 'p', 'تم الحفظ.').setAttribute('role', 'status');
+      refresh();
+    });
+  }
+
+  tools.addEventListener('submit', (event) => {
+    event.preventDefault();
+    filter = search.value.trim();
+    page = 0;
+    refresh();
+  });
+  refresh();
+}
+
+async function renderSections(section) {
+  const status = add(section, 'p', 'جارٍ تحميل الصفوف والشعب…');
+  status.setAttribute('role', 'status');
+  const result = await db.from('class_section_totals').select('*').order('sort_order');
+  if (!section.isConnected) return;
+  if (result.error || !result.data.length) {
+    status.textContent = result.error ? 'تعذر تحميل الصفوف والشعب.' : 'لا توجد شعب معرّفة.';
+    return;
+  }
+  const total = result.data.reduce((sum, item) => sum + Number(item.assigned_count), 0);
+  status.textContent = result.data.length + ' شعبة · ' + total + ' طالبًا نشطًا موزعًا';
+  const wrapper = add(section, 'div');
+  wrapper.className = 'admin-table';
+  const table = add(wrapper, 'table');
+  table.setAttribute('aria-label', 'أعداد الطلاب حسب الشعبة');
+  const header = add(add(table, 'thead'), 'tr');
+  for (const label of ['الشعبة', 'عدد الطلاب النشطين', 'العدد في ملف المركز', 'الفرق', 'الكشف']) {
+    add(header, 'th', label).scope = 'col';
+  }
+  const body = add(table, 'tbody');
+  for (const item of result.data) {
+    const row = add(body, 'tr');
+    add(row, 'th', item.name).scope = 'row';
+    add(row, 'td', String(item.assigned_count));
+    add(row, 'td', String(item.expected_count));
+    add(row, 'td', String(item.assigned_count - item.expected_count));
+    const roster = button(add(row, 'td'), 'عرض الطلاب', () => openSection('students', item));
+    roster.setAttribute('aria-label', 'عرض طلاب ' + item.name);
+  }
+}
+
+async function start() {
+  if (!supabaseUrl || !supabasePublicKey) {
+    status.textContent = 'يلزم ربط مشروع Supabase الخاص بالمركز لتفعيل الدخول والإدارة.';
+    return;
+  }
+  if (typeof globalThis.supabase?.createClient !== 'function') {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js';
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.append(script);
+    });
+  }
+  db = globalThis.supabase.createClient(supabaseUrl, supabasePublicKey, {
+    auth: { storage: sessionStorage, detectSessionInUrl: false },
+  });
+  db.auth.onAuthStateChange((event) => {
+    if (['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT'].includes(event)) {
+      setTimeout(async () => {
+        // Supabase broadcasts events across tabs. Render the session stored in this tab.
+        const { data } = await db.auth.getSession();
+        if (event === 'INITIAL_SESSION' || data.session?.user.id !== profile?.id || (!data.session && !workspace.hidden)) {
+          await loadIdentity(data.session);
+
+        }
+      }, 0);
+    }
+  });
+
+  login.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = login.querySelector('button');
+    submit.disabled = true;
+    status.textContent = 'جارٍ تسجيل الدخول…';
+    const result = await db.auth.signInWithPassword({
+      email: login.elements.email.value.trim(),
+      password: login.elements.password.value,
+    });
+    login.elements.password.value = '';
+    submit.disabled = false;
+    if (result.error) status.textContent = 'تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور والاتصال.';
+  });
+  logout.addEventListener('click', async () => {
+    logout.disabled = true;
+    const result = await db.auth.signOut({ scope: 'local' });
+    logout.disabled = false;
+    if (result.error) status.textContent = 'تعذر تسجيل الخروج. حاول مجددًا.';
+  });
+}
+
+start().catch(() => {
+  status.textContent = 'تعذر تهيئة الإدارة. تحقق من إعداد الاتصال وأعد تحميل الصفحة.';
+});
+
+
+
+
+
+
+
+
