@@ -175,6 +175,14 @@ function openSection(resource, selectedClass) {
   let filter = '';
   let request = 0;
   let saving = false;
+  if (resource === 'profiles' && profile.role === 'superadmin') {
+    button(tools, 'إنشاء حساب معلّم', () => showTeacherAccountForm(editor, async () => {
+      page = 0;
+      filter = '';
+      search.value = '';
+      await refresh();
+    }));
+  }
   if (resource !== 'profiles' && allowed(resource, true) && !selectedClass) {
     button(tools, 'إضافة ' + schema.singular, () => showEditor());
   }
@@ -449,6 +457,60 @@ function openSection(resource, selectedClass) {
     refresh();
   });
   refresh();
+}
+
+function showTeacherAccountForm(editor, refresh) {
+  editor.replaceChildren();
+  const form = add(editor, 'form');
+  form.className = 'admin-form';
+  add(form, 'h3', 'إنشاء حساب معلّم');
+  const name = field(form, 'teacher_name', 'اسم المعلّم', 160, true);
+  const username = field(form, 'teacher_login', 'اسم المستخدم أو رقم الهوية', 64, true);
+  username.dir = 'ltr';
+  username.autocomplete = 'off';
+  const password = field(form, 'teacher_password', 'كلمة المرور', 72, true);
+  password.type = 'password';
+  password.autocomplete = 'new-password';
+  password.minLength = 12;
+  add(form, 'p', 'استخدم 12 حرفًا على الأقل. يُسند الرصد للمعلّم من قسم الدرجات بعد إنشاء الحساب.');
+  const actions = add(form, 'div');
+  actions.className = 'admin-toolbar';
+  const save = add(actions, 'button', 'إنشاء الحساب');
+  save.type = 'submit';
+  const cancel = button(actions, 'إلغاء', () => editor.replaceChildren());
+  const message = add(form, 'p');
+  message.setAttribute('role', 'status');
+  name.focus();
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const alias = username.value.includes('@') ? '' : authIdentifier(username.value);
+    const length = new TextEncoder().encode(password.value).length;
+    if (!alias || !name.value.trim() || length < 12 || length > 72) {
+      message.textContent = 'تحقق من الاسم والمعرّف وطول كلمة المرور.';
+      return;
+    }
+    save.disabled = true;
+    cancel.disabled = true;
+    try {
+      const { error } = await db.rpc('create_teacher_account', {
+        p_login: displayIdentifier(alias), p_name: name.value.trim(), p_password: password.value,
+      });
+      if (error) {
+        message.textContent = error.code === '23505' ? 'اسم المستخدم أو رقم الهوية مستخدم بالفعل.' : 'تعذّر إنشاء الحساب.';
+        return;
+      }
+      form.reset();
+      message.textContent = 'أُنشئ حساب المعلّم. يمكنه الدخول باسم المستخدم أو رقم الهوية.';
+      await refresh();
+    } catch {
+      message.textContent = 'تعذّر الاتصال. افحص قائمة الحسابات قبل إعادة المحاولة.';
+    } finally {
+      password.value = '';
+      save.disabled = false;
+      cancel.disabled = false;
+    }
+  });
 }
 
 async function renderSections(section) {
