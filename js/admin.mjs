@@ -7,6 +7,19 @@ const roles = {
   registrar: 'مسؤول التسجيل', supervisor: 'مشرف', teacher: 'معلم',
   parent: 'ولي أمر', student: 'طالب',
 };
+const usernameSuffix = '@ahmedhmmad.github.io';
+
+function authIdentifier(login) {
+  const value = login.trim().toLowerCase();
+  if (value.includes('@')) return value.endsWith(usernameSuffix) ? '' : value;
+  const normalized = value.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15));
+  if (!/^[a-z0-9](?:[a-z0-9_.-]{0,62}[a-z0-9])?$/.test(normalized) || normalized.includes('..')) return '';
+  return normalized + usernameSuffix;
+}
+
+function displayIdentifier(email = '') {
+  return email.endsWith(usernameSuffix) ? email.slice(0, -usernameSuffix.length) : email;
+}
 const datasets = {
   students: {
     label: 'الطلاب', singular: 'طالب',
@@ -98,13 +111,13 @@ async function loadIdentity(session) {
   if (version !== identityVersion) return;
   profile = result.data;
   workspace.hidden = false;
-  document.querySelector('#identity').textContent = session.user.email;
+  document.querySelector('#identity').textContent = displayIdentifier(session.user.email);
   if (result.error || !profile) {
     status.textContent = 'تعذر تحميل ملف الحساب. تحقق من إعداد قاعدة البيانات.';
     return;
   }
 
-  document.querySelector('#identity').textContent = (profile.display_name || session.user.email) + ' · ' + roles[profile.role];
+  document.querySelector('#identity').textContent = (profile.display_name || displayIdentifier(session.user.email)) + ' · ' + roles[profile.role];
   const resources = Object.keys(datasets).filter((resource) => allowed(resource));
   status.textContent = profile.role === 'pending'
     ? 'الحساب بانتظار التفعيل من المدير العام.'
@@ -503,16 +516,23 @@ async function start() {
 
   login.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const email = authIdentifier(login.elements.login.value);
+    if (!email) {
+      status.textContent = 'أدخل اسم المستخدم أو رقم الهوية كما عيّنه المركز.';
+      return;
+    }
     const submit = login.querySelector('button');
     submit.disabled = true;
     status.textContent = 'جارٍ تسجيل الدخول…';
-    const result = await db.auth.signInWithPassword({
-      email: login.elements.email.value.trim(),
-      password: login.elements.password.value,
-    });
-    login.elements.password.value = '';
-    submit.disabled = false;
-    if (result.error) status.textContent = 'تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور والاتصال.';
+    try {
+      const result = await db.auth.signInWithPassword({ email, password: login.elements.password.value });
+      if (result.error) status.textContent = 'تعذر تسجيل الدخول. تحقق من بيانات الدخول والاتصال.';
+    } catch {
+      status.textContent = 'تعذر الاتصال بخدمة تسجيل الدخول. حاول مرة أخرى.';
+    } finally {
+      login.elements.password.value = '';
+      submit.disabled = false;
+    }
   });
   logout.addEventListener('click', async () => {
     logout.disabled = true;
