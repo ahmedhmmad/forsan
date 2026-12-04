@@ -3,7 +3,7 @@
 // التخزين: محلي (localStorage) عند عدم ضبط Supabase، وإلا جداول grade_items و grades بصلاحيات RLS.
 (function () {
   var F = FG, esc = F.esc, n = F.n, KEY = 'fursan.grades.v2';
-  var sel = { section: '', term: '', subject: '', tab: 'entry' };
+  var sel = { section: '', term: '', subject: '', tab: 'entry', topScope: 'section', topSubject: '', topN: 10 };
 
   // store (في الذاكرة) = { items:[{id,term,name,max,sort}], scores:{ 'sectionId|subject': { itemId: { studentId: number } } } }
   // محلي: يُحفظ في localStorage. سحابي (Supabase): الجداول grade_items و grades، والصلاحيات تفرضها RLS (supabase/03_grades.sql).
@@ -189,6 +189,61 @@
     F.el('s-pdf').onclick = function () { F.exportPdf('كشف درجات ' + sec.name, sheetRows()); };
   }
 
+  // ---------- الأوائل ----------
+  // الترتيب بمعدل النسب المئوية في المواد (أو بمادة واحدة). يُرتَّب فقط من اكتملت درجاته في كل مواد شعبته التي فيها درجات، حتى لا يتقدم طالب لأن له درجة واحدة.
+  function topScopeSections(all) {
+    var cur = F.S.data.secById[sel.section];
+    return sel.topScope === 'all' ? all : sel.topScope === 'stage' ? all.filter(function (x) { return cur && x.stage === cur.stage; }) : all.filter(function (x) { return x.id === sel.section; });
+  }
+  function computeTop(secs) {
+    var items = termItems(sel.term), subjects = F.CFG.SUBJECTS, list = [], incomplete = 0;
+    secs.forEach(function (sec) {
+      var bks = {}; subjects.forEach(function (sub) { bks[sub] = store.scores[sec.id + '|' + sub] || {}; });
+      var used = sel.topSubject ? [sel.topSubject] : subjects.filter(function (sub) { return items.some(function (it) { return bks[sub][it.id] && Object.keys(bks[sub][it.id]).length; }); });
+      F.S.data.students.filter(function (x) { return x.status === 'نشط' && x.sectionId === sec.id; }).forEach(function (stu) {
+        if (!used.length) return;
+        var pcts = [];
+        used.forEach(function (sub) { var t = totals(items, bks[sub], stu); if (t.any) pcts.push(t.pct); });
+        if (pcts.length < used.length) { if (pcts.length) incomplete++; return; }
+        list.push({ stu: stu, sec: sec, avg: pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length, subs: pcts.length });
+      });
+    });
+    list.sort(function (a, b) { return b.avg - a.avg || a.stu.name.localeCompare(b.stu.name, 'ar'); });
+    list.forEach(function (r, i) { r.rank = i && Math.abs(r.avg - list[i - 1].avg) < 0.005 ? list[i - 1].rank : i + 1; });   // المتساوون يشتركون في الترتيب
+    return { list: list.filter(function (r) { return r.rank <= sel.topN; }), eligible: list.length, incomplete: incomplete };
+  }
+  function renderTop(box, allSections) {
+    var items = termItems(sel.term);
+    if (!items.length) { box.innerHTML = '<div class="card empty">لم تُعدّ بنود الدرجات لـ«' + esc(sel.term) + '» بعد.</div>'; return; }
+    var secs = topScopeSections(allSections), res = computeTop(secs), cur = F.S.data.secById[sel.section];
+    var scopeName = sel.topScope === 'all' ? 'كل المركز' : sel.topScope === 'stage' ? 'مرحلة ' + (cur ? cur.stage : '') : (cur ? cur.name : '');
+    var what = sel.topSubject ? 'مادة ' + sel.topSubject : 'المعدل العام';
+    var title = 'أوائل الطلاب — ' + scopeName + ' — ' + what + ' — ' + sel.term;
+    function o(v, l, c) { return '<option value="' + esc(v) + '"' + (String(v) === String(c) ? ' selected' : '') + '>' + esc(l) + '</option>'; }
+    var rows = [['الترتيب', 'الطالب', 'الشعبة', 'المرحلة', 'المعدل %', 'التقدير']].concat(res.list.map(function (r) { return [r.rank, r.stu.name, r.sec.name, r.sec.stage, Math.round(r.avg * 10) / 10, label(r.avg)[0]]; }));
+    var medal = ['#D9A21B', '#8A98A8', '#B8743A'];
+    box.innerHTML = '<div class="filters no-print" style="margin-bottom:12px">' +
+        '<label class="field"><span>النطاق</span><select id="t-scope">' + o('section', 'الشعبة المختارة', sel.topScope) + o('stage', 'المرحلة كلها', sel.topScope) + o('all', 'كل المركز', sel.topScope) + '</select></label>' +
+        '<label class="field"><span>الترتيب حسب</span><select id="t-subject">' + o('', 'المعدل العام', sel.topSubject) + F.CFG.SUBJECTS.map(function (x) { return o(x, x, sel.topSubject); }).join('') + '</select></label>' +
+        '<label class="field"><span>عدد الأوائل</span><select id="t-n">' + [3, 5, 10, 20].map(function (x) { return o(x, 'أول ' + x, sel.topN); }).join('') + '</select></label>' +
+        '<span class="actions" style="margin-inline-start:auto"><button class="btn" id="t-xlsx">تصدير Excel</button><button class="btn" id="t-pdf">تصدير PDF</button><button class="btn" id="t-print">طباعة</button></span></div>' +
+      (res.list.length ? '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin-bottom:14px">' +
+        res.list.filter(function (r) { return r.rank <= 3; }).slice(0, 3).map(function (r) {
+          return '<div class="card" style="text-align:center;border-top:5px solid ' + medal[r.rank - 1] + '"><div style="width:46px;height:46px;margin:0 auto 8px;border-radius:50%;background:' + medal[r.rank - 1] + ';color:#fff;font-size:22px;font-weight:700;display:grid;place-items:center">' + n(r.rank) + '</div>' +
+            '<h3 style="font-size:17px">' + esc(r.stu.name) + '</h3><div class="save-state">' + esc(r.sec.name) + '</div><div style="font-size:26px;font-weight:700;color:var(--sky-deep)" class="num">' + fmt(r.avg) + '%</div></div>';
+        }).join('') + '</div>' : '') +
+      '<div class="table-wrap"><table class="t"><thead><tr><th>الترتيب</th><th>الطالب</th><th>الشعبة</th><th>المعدل</th><th>التقدير</th></tr></thead><tbody>' +
+        (res.list.length ? res.list.map(function (r) { var lb = label(r.avg); return '<tr><td class="n"><b>' + n(r.rank) + '</b></td><td class="nm">' + esc(r.stu.name) + '</td><td>' + esc(r.sec.name) + '</td><td><b class="num">' + fmt(r.avg) + '%</b></td><td><span class="tag ' + lb[1] + '">' + lb[0] + '</span></td></tr>'; }).join('')
+          : '<tr><td colspan="5" class="empty">لا توجد درجات مكتملة بعد لترتيب الطلاب في هذا النطاق</td></tr>') + '</tbody></table></div>' +
+      '<p class="save-state" style="margin:10px 0 0">' + n(res.eligible) + ' طالبًا مؤهلًا للترتيب' + (res.incomplete ? ' — ' + n(res.incomplete) + ' طالبًا لم تكتمل درجاتهم في كل المواد فلم يُرتَّبوا' : '') + '. المتساوون في المعدل يشتركون في الترتيب.</p>';
+    F.el('t-scope').onchange = function (e) { sel.topScope = e.target.value; box.dispatchEvent(new CustomEvent('redraw')); };
+    F.el('t-subject').onchange = function (e) { sel.topSubject = e.target.value; box.dispatchEvent(new CustomEvent('redraw')); };
+    F.el('t-n').onchange = function (e) { sel.topN = Number(e.target.value); box.dispatchEvent(new CustomEvent('redraw')); };
+    F.el('t-print').onclick = function () { window.print(); };
+    F.el('t-xlsx').onclick = function () { F.exportXlsx('toppers', title, rows); };
+    F.el('t-pdf').onclick = function () { F.exportPdf(title, rows); };
+  }
+
   // ---------- إعداد الدرجات (المدير العام يعدّل، والمدير يطّلع) ----------
   function renderConfig(box) {
     var items = termItems(sel.term), sum = items.reduce(function (a, x) { return a + x.max; }, 0), ed = canConfig(), dis = ed ? '' : ' disabled';
@@ -267,14 +322,14 @@
       fixSubject();
       var mine = ++token;
       F.el('g-subject').innerHTML = subjectsOf(sel.section).map(function (s) { return opt(s, s, sel.subject); }).join('');
-      F.el('g-section-field').style.display = sel.tab === 'config' ? 'none' : '';
+      F.el('g-section-field').style.display = sel.tab === 'config' || (sel.tab === 'top' && sel.topScope === 'all') ? 'none' : '';
       F.el('g-subject-field').style.display = sel.tab === 'entry' ? '' : 'none';
       document.querySelectorAll('.tab').forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === sel.tab)); });
       var box = F.el('g-box'); box.onclick = box.oninput = box.onchange = box.onkeydown = null;
       box.innerHTML = '<div class="loading">جارٍ التحميل…</div>';
-      ensureItems().then(function () { return sel.tab === 'config' ? null : ensureScores(sel.section); }).then(function () {
+      ensureItems().then(function () { return sel.tab === 'config' ? null : sel.tab === 'top' ? Promise.all(topScopeSections(sections).map(function (x) { return ensureScores(x.id); })) : ensureScores(sel.section); }).then(function () {
         if (mine !== token) return;   // اختار المستخدم شيئًا آخر أثناء التحميل
-        if (sel.tab === 'entry') renderEntry(box); else if (sel.tab === 'summary') renderSummary(box); else { renderConfig(box); wireConfig(box); }
+        if (sel.tab === 'entry') renderEntry(box); else if (sel.tab === 'summary') renderSummary(box); else if (sel.tab === 'top') renderTop(box, sections); else { renderConfig(box); wireConfig(box); }
       }).catch(fail);
     }
     app.innerHTML = '<div class="page-head"><div><h2>الدرجات</h2><p>' + (teacher ? 'رصد درجات شعبك ومواد تدريسك' : 'رصد درجات الطلاب وكشف الصف وإعداد البنود') + ' — العام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
@@ -283,11 +338,12 @@
         '<label class="field" id="g-section-field"><span>الشعبة</span><select id="g-section">' + sections.map(function (s) { return opt(s.id, s.name, sel.section); }).join('') + '</select></label>' +
         '<label class="field" id="g-subject-field"><span>المادة</span><select id="g-subject"></select></label>' +
       '</div>' +
-      '<div class="tabs no-print" role="tablist"><button class="tab" role="tab" data-tab="entry">رصد الدرجات</button>' + (teacher ? '' : '<button class="tab" role="tab" data-tab="summary">كشف الصف</button><button class="tab" role="tab" data-tab="config">إعداد الدرجات</button>') + '</div>' +
+      '<div class="tabs no-print" role="tablist"><button class="tab" role="tab" data-tab="entry">رصد الدرجات</button>' + (teacher ? '' : '<button class="tab" role="tab" data-tab="summary">كشف الصف</button><button class="tab" role="tab" data-tab="top">الأوائل</button><button class="tab" role="tab" data-tab="config">إعداد الدرجات</button>') + '</div>' +
       '<div id="g-box"></div>';
     F.el('g-section').onchange = function (e) { sel.section = e.target.value; draw(); };
     F.el('g-term').onchange = function (e) { sel.term = e.target.value; draw(); };
     F.el('g-subject').onchange = function (e) { sel.subject = e.target.value; draw(); };
+    F.el('g-box').addEventListener('redraw', function () { draw(); });
     document.querySelector('.tabs').onclick = function (e) { var t = e.target.closest('.tab'); if (t) { sel.tab = t.dataset.tab; draw(); } };
     draw();
   });
