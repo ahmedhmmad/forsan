@@ -1,0 +1,90 @@
+// الشاشة الرئيسية: إحصاءات المركز وتنبيهات جودة البيانات.
+(function () {
+  var F = FG, esc = F.esc, n = F.n;
+
+  function kpi(cls, icon, val, lbl, sub) {
+    return '<div class="card kpi ' + cls + '"><div class="ic">' + F.svg(icon, 26) + '</div><div><div class="val">' + n(val) + '</div><div class="lbl">' + lbl + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div></div>';
+  }
+  function bars(rows) {
+    var max = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([1]));
+    return '<div class="bars">' + rows.map(function (r) {
+      return '<div class="bar-row"><span class="lab" title="' + esc(r[0]) + '">' + esc(r[0]) + '</span><div class="bar-track"><div class="bar-fill" style="width:' + (r[1] / max * 100) + '%"></div></div><span class="v">' + n(r[1]) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function donut(parts) {
+    var total = parts.reduce(function (a, p) { return a + p.v; }, 0) || 1, R = 52, C = 2 * Math.PI * R, off = 0;
+    var arcs = parts.map(function (p) {
+      var len = p.v / total * C, s = '<circle cx="70" cy="70" r="' + R + '" fill="none" stroke="' + p.c + '" stroke-width="22" stroke-dasharray="' + len + ' ' + (C - len) + '" stroke-dashoffset="' + (-off) + '" transform="rotate(-90 70 70)"/>';
+      off += len; return s;
+    }).join('');
+    return '<div class="donut-wrap"><svg viewBox="0 0 140 140" width="170" height="170" role="img" aria-label="توزيع الطلاب حسب الجنس"><circle cx="70" cy="70" r="' + R + '" fill="none" stroke="#EAF2F8" stroke-width="22"/>' + arcs +
+      '<text x="70" y="68" text-anchor="middle" font-size="26" font-weight="700" fill="#0A2E4D">' + total + '</text><text x="70" y="88" text-anchor="middle" font-size="11" fill="#7088A0">طالب</text></svg>' +
+      '<div class="legend">' + parts.map(function (p) { return '<div><i style="background:' + p.c + '"></i><span>' + p.l + '</span><b>' + n(p.v) + '</b><small class="num">(' + Math.round(p.v / total * 100) + '%)</small></div>'; }).join('') + '</div></div>';
+  }
+
+  F.register('home', function (app) {
+    var d = F.S.data, st = d.students.filter(function (s) { return s.status === 'نشط'; });
+    var staffActive = d.staff.filter(function (p) { return p.status === 'نشط'; });
+    var teachers = staffActive.filter(function (p) { return p.isTeacher; });
+    // الأعداد المعتمدة للطلاب من ملف «بيانات الصفوف»؛ سجل الطلاب (st) يُراجع لاحقًا في شاشة خاصة
+    var sum = function (arr, f) { return arr.reduce(function (a, x) { return a + f(x); }, 0); };
+    var official = sum(d.sections, function (s) { return s.planned.total; });
+    var male = sum(d.sections, function (s) { return s.planned.male; });
+    var female = sum(d.sections, function (s) { return s.planned.female; });
+    var unknownG = st.filter(function (s) { return !s.gender; }).length;
+    var stages = F.CFG.STAGES;
+    var byStage = stages.map(function (g) { return [g, sum(d.sections.filter(function (s) { return s.stage === g; }), function (s) { return s.planned.total; })]; });
+    var cats = ['الإدارة', 'معلمون'].map(function (c) { return [c, staffActive.filter(function (p) { return p.category === c; }).length]; });
+
+    var perSec = d.sections.map(function (s) {
+      var a = st.filter(function (x) { return x.sectionId === s.id; }).length;
+      return { s: s, actual: a, planned: s.planned.total };
+    });
+    var plannedTotal = perSec.reduce(function (a, r) { return a + r.planned; }, 0);
+
+    var noPhone = st.filter(function (s) { return !s.phone; }).length;
+    var inferred = st.filter(function (s) { return s.sectionInferred; }).length;
+    var noHome = d.sections.filter(function (s) { return !s.homeroomStaffId; }).length;
+    var inactive = d.staff.filter(function (p) { return p.status !== 'نشط'; }).length;
+    var noStaffPhone = staffActive.filter(function (p) { return !p.phone; }).length;
+    var alerts = [
+      [inferred, 'طالبًا شعبتهم مستنتجة من الصف والجنس (تحتاج تأكيدًا)', 'students', { flag: 'inferred' }],
+      [noPhone, 'طالبًا بلا رقم هاتف صالح لولي الأمر', 'students', { flag: 'nophone' }],
+      [unknownG, 'طالبًا بلا جنس مسجّل', 'students', { flag: 'nogender' }],
+      [noHome, 'شعب لم تُربط مربّيتها بسجل عامل', 'staff', {}],
+    ].filter(function (a) { return a[0] > 0; });
+
+    var diffTotal = st.length - plannedTotal;
+    var gradeCount = FG.gradesSummary ? FG.gradesSummary() : { items: 0, scores: 0 };
+
+    app.innerHTML =
+      '<div class="page-head"><div><h2>نظرة عامة</h2><p>إحصاءات المركز للعام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
+      '<div class="grid kpis">' +
+        kpi('', F.ICONS.students, official, 'طالب وطالبة', n(sum(d.sections, function (s) { return s.planned.male; })) + ' ذكور · ' + n(female) + ' إناث') +
+        kpi('navy', F.ICONS.sections, d.sections.length, 'شعبة دراسية', 'من KG حتى التوجيهي') +
+        kpi('green', F.ICONS.teacher, staffActive.length, 'عاملًا في المركز', 'منهم ' + n(teachers.length) + ' معلمًا ومعلمة') +
+        kpi('amber', F.ICONS.grades, gradeCount.items, 'بند في إعداد الدرجات', n(gradeCount.scores) + ' درجة مرصودة') +
+      '</div>' +
+      '<div class="grid cols-2">' +
+        '<div class="card"><h3>الطلاب حسب الجنس</h3>' + donut([{ l: 'ذكور', v: male, c: '#0B5F9B' }, { l: 'إناث', v: female, c: '#F0A04B' }]) + '</div>' +
+        '<div class="card"><h3>الطلاب حسب المرحلة</h3>' + bars(byStage) + '</div>' +
+      '</div>' +
+      '<div class="grid cols-2">' +
+        '<div class="card"><h3>العاملون حسب الفئة</h3>' + bars(cats) + '</div>' +
+        '<div class="card"><h3>تنبيهات جودة البيانات</h3><div class="alerts">' +
+          (alerts.length ? alerts.map(function (a) {
+            return '<a class="alert" href="#/' + a[2] + (Object.keys(a[3]).length ? '?' + Object.keys(a[3]).map(function (k) { return k + '=' + encodeURIComponent(a[3][k]); }).join('&') : '') + '"><b class="num">' + a[0] + '</b><span>' + a[1] + '</span></a>';
+          }).join('') : '<div class="alert ok"><span>لا توجد تنبيهات</span></div>') +
+        '</div></div>' +
+      '</div>' +
+      '<div class="card"><h3>الشعب ومربّياتها <small>المعتمد: ملف «بيانات الصفوف» — «في السجل»: عدد الطلاب المسجّلين فعليًا (للمراجعة لاحقًا)</small></h3>' +
+        '<div class="table-wrap" style="box-shadow:none"><table class="t"><thead><tr><th>الشعبة</th><th>المرحلة</th><th>مربية الصف</th><th>المعتمد</th><th>في السجل</th><th>الفرق</th></tr></thead><tbody>' +
+        perSec.map(function (r) {
+          var df = r.actual - r.planned;
+          return '<tr class="click" data-sec="' + r.s.id + '"><td class="nm">' + esc(r.s.name) + '</td><td>' + esc(r.s.stage) + '</td><td>' + esc(r.s.homeroom) + '</td><td>' + n(r.planned) + '</td><td>' + n(r.actual) + '</td>' +
+            '<td>' + (df === 0 ? '<span class="tag green">مطابق</span>' : '<span class="' + (df > 0 ? 'diff-up' : 'diff-dn') + ' num">' + (df > 0 ? '+' : '−') + Math.abs(df) + '</span>') + '</td></tr>';
+        }).join('') +
+        '</tbody><tfoot><tr><td colspan="3" class="nm">الإجمالي</td><td>' + n(plannedTotal) + '</td><td>' + n(st.length) + '</td><td><span class="' + (diffTotal >= 0 ? 'diff-up' : 'diff-dn') + ' num">' + (diffTotal >= 0 ? '+' : '−') + Math.abs(diffTotal) + '</span></td></tr></tfoot></table></div></div>';
+    app.querySelectorAll('tr[data-sec]').forEach(function (tr) { tr.onclick = function () { F.go('students', { section: tr.dataset.sec }); }; });
+  });
+})();

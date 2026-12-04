@@ -1,0 +1,12 @@
+{
+  "name": "fursan-alghad",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "node tools/build-data.mjs",
+    "serve": "node tools/serve.mjs"
+  },
+  "devDependencies": {
+    "xlsx": "^0.18.5"
+  }
+}
