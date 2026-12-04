@@ -18,8 +18,8 @@
     div.id = 'print-report';
     div.innerHTML = '<img class="pr-lh" src="' + LH + '" alt="مركز فرسان الغد التعليمي">' +
       '<h2 class="pr-title">' + esc(title) + '</h2><p class="pr-meta">' + esc(metaLine(body.length)) + '</p>' +
-      '<table class="pr-t"><thead><tr><th>#</th>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      body.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (c) { return '<td>' + esc(c == null ? '' : c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+      '<table class="pr-t"><thead><tr class="pr-gap"><th colspan="' + (head.length + 1) + '"></th></tr><tr><th>#</th>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      body.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (c) { return '<td>' + esc(c == null ? '' : c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody><tfoot><tr class="pr-gap"><td colspan="' + (head.length + 1) + '"></td></tr></tfoot></table>';
     document.body.appendChild(div);
     document.body.classList.add('printing-report');
     var oldTitle = document.title; document.title = title + ' - ' + stampName();
