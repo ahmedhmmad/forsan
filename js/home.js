@@ -37,14 +37,15 @@
     var d = F.S.data, st = d.students.filter(function (s) { return s.status === 'نشط'; });
     var staffActive = d.staff.filter(function (p) { return p.status === 'نشط'; });
     var teachers = staffActive.filter(function (p) { return p.isTeacher; });
-    // الأعداد المعتمدة للطلاب من ملف «بيانات الصفوف»؛ سجل الطلاب (st) يُراجع لاحقًا في شاشة خاصة
+    // الأعداد المعروضة فعلية من سجل الطلاب (st)؛ العدد المعتمد من ملف «بيانات الصفوف» يظهر للمقارنة فقط.
     var sum = function (arr, f) { return arr.reduce(function (a, x) { return a + f(x); }, 0); };
     var official = sum(d.sections, function (s) { return s.planned.total; });
-    var male = sum(d.sections, function (s) { return s.planned.male; });
-    var female = sum(d.sections, function (s) { return s.planned.female; });
+    var total = st.length;
+    var male = st.filter(function (s) { return s.gender === 'ذكر'; }).length;
+    var female = st.filter(function (s) { return s.gender === 'أنثى'; }).length;
     var unknownG = st.filter(function (s) { return !s.gender; }).length;
     var stages = F.CFG.STAGES;
-    var byStage = stages.map(function (g) { return [g, sum(d.sections.filter(function (s) { return s.stage === g; }), function (s) { return s.planned.total; })]; });
+    var byStage = stages.map(function (g) { return [g, st.filter(function (s) { return s.stage === g; }).length]; });
     var cats = ['الإدارة', 'معلمون'].map(function (c) { return [c, staffActive.filter(function (p) { return p.category === c; }).length]; });
 
     var perSec = d.sections.map(function (s) {
@@ -71,7 +72,7 @@
     app.innerHTML =
       '<div class="page-head"><div><h2>نظرة عامة</h2><p>إحصاءات المركز للعام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
       '<div class="grid kpis">' +
-        kpi('', F.ICONS.students, official, 'طالب وطالبة', n(sum(d.sections, function (s) { return s.planned.male; })) + ' ذكور · ' + n(female) + ' إناث') +
+        kpi('', F.ICONS.students, total, 'طالب وطالبة', n(male) + ' ذكور · ' + n(female) + ' إناث' + (official !== total ? ' · المعتمد ' + n(official) : '')) +
         kpi('navy', F.ICONS.sections, d.sections.length, 'شعبة دراسية', 'من KG حتى التوجيهي') +
         kpi('green', F.ICONS.teacher, staffActive.length, 'عاملًا في المركز', 'منهم ' + n(teachers.length) + ' معلمًا ومعلمة') +
         (showGrades ? kpi('amber', F.ICONS.grades, 0, 'بند في إعداد الدرجات', '…', 'kg') : '') +
