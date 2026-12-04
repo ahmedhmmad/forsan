@@ -1,4 +1,4 @@
-import { renderGrades } from './grades.mjs';
+import { renderGrades } from './grades.mjs?v=teacher-grades';
 import { renderAttendance, renderStaffAttendance } from './attendance.mjs';
 import { supabaseUrl, supabasePublicKey } from './admin-connection.mjs';
 
@@ -150,10 +150,10 @@ async function loadIdentity(session) {
     ? 'الحساب بانتظار منح الصلاحيات من المدير العام.'
     : resources.length ? '' : 'لم تُمنح صلاحية للوحدات المتاحة بعد.';
   for (const resource of resources) {
-    const tab = button(sections, datasets[resource].label, () => openSection(resource));
+    const tab = button(sections, resource === 'grades' && profile.role === 'teacher' ? 'رصد الدرجات' : datasets[resource].label, () => openSection(resource));
     tab.dataset.resource = resource;
   }
-  if (resources.length) openSection(resources[0]);
+  if (resources.length) openSection(profile.role === 'teacher' && resources.includes('grades') ? 'grades' : resources[0]);
 }
 
 function openSection(resource, selectedClass) {
@@ -167,7 +167,7 @@ function openSection(resource, selectedClass) {
   const schema = datasets[resource];
   const section = add(records, 'section');
   section.className = 'period';
-  add(section, 'h2', schema.label);
+  add(section, 'h2', resource === 'grades' && profile.role === 'teacher' ? 'رصد درجات صفوفي' : schema.label);
   if (resource === 'overview') {
     renderOverview(section);
     return;

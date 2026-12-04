@@ -24,7 +24,7 @@ for (const file of [...scripts, 'tools/serve.mjs']) {
   if (result.status !== 0) errors.push(`${file}: ${(result.stderr || result.error?.message || 'syntax check failed').trim()}`);
   if (file !== 'tools/serve.mjs' && !routes.has('/' + file)) errors.push(`No local route for ${file}.`);
   for (const [, dependency] of read(file).matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g)) {
-    const local = resolve(dirname(join(root, file)), dependency);
+    const local = resolve(dirname(join(root, file)), dependency.split(/[?#]/, 1)[0]);
     try { statSync(local); } catch { errors.push(`${file} imports a missing file: ${dependency}`); }
   }
 }

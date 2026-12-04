@@ -8,12 +8,19 @@ function add(parent, tag, label = '') {
 }
 
 export function renderGrades(root, db, isAdmin) {
+  if (!isAdmin) {
+    root.classList.add('teacher-grade-view');
+    add(root, 'p', 'اختر الشعبة والمادة وبند التقييم لرصد درجات الطلاب المسندين إليك.');
+  }
   const message = add(root, 'p', 'جارٍ تحميل الشعب…');
   message.setAttribute('role', 'status');
   const picker = add(root, 'div');
   picker.className = 'admin-toolbar';
   const grade = add(add(picker, 'label', 'الصف '), 'select');
   const section = add(add(picker, 'label', 'الشعبة '), 'select');
+  const teacherYear = isAdmin ? null : add(add(picker, 'label', 'العام الدراسي'), 'select');
+  const teacherTerm = isAdmin ? null : add(add(picker, 'label', 'الفصل الدراسي'), 'select');
+  const teacherSubject = isAdmin ? null : add(add(picker, 'label', 'المادة'), 'select');
   const assessment = add(add(picker, 'label', 'بند التقييم '), 'select');
   const editor = add(root, 'div');
   const marks = add(root, 'div');
@@ -21,6 +28,7 @@ export function renderGrades(root, db, isAdmin) {
   report.hidden = !isAdmin;
   const assignment = add(picker, 'div');
   assignment.className = 'admin-toolbar';
+  assignment.hidden = !isAdmin;
   const reportFilters = add(report, 'form');
   reportFilters.className = 'admin-toolbar';
   const year = add(add(reportFilters, 'label', 'عام الكشف '), 'select');
@@ -107,6 +115,36 @@ export function renderGrades(root, db, isAdmin) {
     add(select, 'option', label).value = value;
   }
 
+  function showTeacherItems() {
+    ++version;
+    marks.replaceChildren();
+    let available = items;
+    for (const [control, key] of [[teacherYear, 'school_year'], [teacherTerm, 'term'], [teacherSubject, 'subject']]) {
+      const previous = control.value;
+      const values = [...new Set(available.map((item) => item[key]))];
+      control.replaceChildren();
+      for (const value of values) option(control, value, value);
+      if (values.includes(previous)) control.value = previous;
+      control.disabled = !values.length;
+      available = available.filter((item) => item[key] === control.value);
+    }
+    assessment.replaceChildren();
+    option(assessment, '', 'اختر بند التقييم');
+    for (const item of available) option(assessment, item.id, item.name + ' / ' + item.max_score);
+    assessment.disabled = !available.length;
+    message.textContent = available.length ? '' : 'لا توجد بنود تقييم مسندة لهذه الشعبة.';
+    if (available.length === 1) {
+      assessment.value = available[0].id;
+      loadScores();
+    }
+  }
+  if (!isAdmin) {
+    for (const filter of [teacherYear, teacherTerm, teacherSubject]) {
+      filter.disabled = true;
+      filter.addEventListener('change', showTeacherItems);
+    }
+  }
+
   async function loadItems(selected) {
     const current = ++version;
     const target = choices[Number(section.value)];
@@ -116,6 +154,12 @@ export function renderGrades(root, db, isAdmin) {
     marks.replaceChildren();
     assessment.replaceChildren();
     assessment.disabled = true;
+    if (!isAdmin) {
+      for (const filter of [teacherYear, teacherTerm, teacherSubject]) {
+        filter.replaceChildren();
+        filter.disabled = true;
+      }
+    }
     if (!target) return;
     const result = await db.from('grade_items').select('*')
       .eq('grade', target.grade).eq('section_name', target.name)
@@ -126,6 +170,10 @@ export function renderGrades(root, db, isAdmin) {
       return;
     }
     items = result.data;
+    if (!isAdmin) {
+      showTeacherItems();
+      return;
+    }
     updateReportFilters(0);
     option(assessment, '', 'اختر بند التقييم');
     for (const item of items) {
@@ -274,7 +322,11 @@ export function renderGrades(root, db, isAdmin) {
       return;
     }
     const form = add(marks, 'form');
-    const table = add(add(form, 'div'), 'table');
+    const progress = isAdmin ? null : add(form, 'p');
+    const tableWrap = add(form, 'div');
+    tableWrap.className = 'admin-table';
+    const table = add(tableWrap, 'table');
+    table.setAttribute('aria-label', 'درجات ' + item.name);
     const head = add(add(table, 'thead'), 'tr');
     add(head, 'th', 'الطالب').scope = 'col';
     add(head, 'th', 'الدرجة').scope = 'col';
@@ -292,6 +344,12 @@ export function renderGrades(root, db, isAdmin) {
       field.setAttribute('aria-label', 'درجة ' + data.name);
       inputs.set(id, field);
     }
+    function updateProgress() {
+      if (!progress) return;
+      const saved = [...students.values()].filter(({ previous }) => previous !== null).length;
+      progress.textContent = 'الدرجات المحفوظة: ' + saved + ' من ' + students.size;
+    }
+    updateProgress();
     const save = add(form, 'button', 'حفظ الدرجات');
     save.type = 'submit';
     form.addEventListener('submit', async (event) => {
@@ -321,6 +379,7 @@ export function renderGrades(root, db, isAdmin) {
         return;
       }
       for (const entry of entries) students.get(entry.student_id).previous = entry.score;
+      updateProgress();
       if (currentReport || reportStatus.textContent === 'جارٍ تحميل كشف الدرجات…') {
         ++reportVersion;
         clearReport();
