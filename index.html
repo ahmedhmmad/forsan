@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-<script>window.APP_BUILD = '2026-12-04.9';</script>
+<script>window.APP_BUILD = '2026-12-04.10';</script>
 <script>
   // تحميل ملفات الواجهة بترتيبها مع رقم النسخة (APP_BUILD) ليأخذ المتصفح آخر تعديل
   (function () {
@@ -32,6 +32,8 @@
   </aside>
   <div id="side-scrim"></div>
   <div id="main-col">
+    <img id="print-lh" class="print-only" src="assets/letterhead.png" alt="مركز فرسان الغد التعليمي">
+    <div id="print-meta" class="print-only"></div>
     <header class="masthead">
       <div class="mast-inner">
         <button type="button" class="menu-btn" id="menu-btn" aria-label="فتح القائمة">
@@ -58,7 +60,7 @@
 <script>
   (function () {
     var v = '?v=' + window.APP_BUILD;
-    ['core', 'home', 'students', 'staff', 'grades', 'users', 'start'].forEach(function (f) {
+    ['core', 'export', 'home', 'students', 'staff', 'grades', 'users', 'start'].forEach(function (f) {
       document.write('<script src="js/' + f + '.js' + v + '"><\/script>');
     });
   })();

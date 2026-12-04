@@ -1,0 +1,105 @@
+// تصدير التقارير: Excel (.xlsx) و PDF (عبر الطباعة) مع ترويسة المركز assets/letterhead.png، وترويسة الطباعة العامة.
+// الصيغة المشتركة: rows = [ [عناوين الأعمدة...], [صف...], ... ]  (الصف الأول عناوين).
+(function () {
+  var F = FG, esc = F.esc, LH = 'assets/letterhead.png';
+
+  function today() { return new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }); }
+  function stampName() { var d = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); }
+  function metaLine(count) { return 'العام الدراسي ' + F.CFG.SCHOOL_YEAR + ' · ' + today() + (count != null ? ' · عدد السجلات: ' + count : ''); }
+  function save(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+  }
+
+  // ---------- PDF: صفحة تقرير كاملة تُطبع (اختر «حفظ بصيغة PDF» من نافذة الطباعة) ----------
+  F.exportPdf = function (title, rows) {
+    var old = document.getElementById('print-report'); if (old) old.remove();
+    var head = rows[0], body = rows.slice(1), div = document.createElement('div');
+    div.id = 'print-report';
+    div.innerHTML = '<img class="pr-lh" src="' + LH + '" alt="مركز فرسان الغد التعليمي">' +
+      '<h2 class="pr-title">' + esc(title) + '</h2><p class="pr-meta">' + esc(metaLine(body.length)) + '</p>' +
+      '<table class="pr-t"><thead><tr><th>#</th>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      body.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (c) { return '<td>' + esc(c == null ? '' : c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+    document.body.appendChild(div);
+    document.body.classList.add('printing-report');
+    var oldTitle = document.title; document.title = title + ' - ' + stampName();
+    function done() { document.body.classList.remove('printing-report'); div.remove(); document.title = oldTitle; }
+    window.addEventListener('afterprint', done, { once: true });
+    var img = div.querySelector('img');
+    function go() { setTimeout(function () { window.print(); }, 50); }
+    if (img.complete) go(); else { img.onload = go; img.onerror = go; }
+  };
+
+  // ---------- Excel ----------
+  function loadExcelJS() {
+    if (window.ExcelJS) return Promise.resolve();
+    return new Promise(function (ok, no) {
+      var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+      s.onload = ok; s.onerror = function () { no(new Error('تعذّر تحميل مكتبة Excel (تحقق من الاتصال بالإنترنت)')); };
+      document.head.appendChild(s);
+    });
+  }
+  F.exportXlsx = function (filename, title, rows) {
+    return Promise.all([loadExcelJS(), fetch(LH).then(function (r) { if (!r.ok) throw new Error('تعذّر تحميل صورة الترويسة'); return r.arrayBuffer(); })]).then(function (res) {
+      var head = rows[0], body = rows.slice(1), ncol = head.length + 1;
+      var wb = new ExcelJS.Workbook(); wb.creator = 'مركز فرسان الغد التعليمي'; wb.created = new Date();
+      var ws = wb.addWorksheet(title.replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31), { views: [{ rightToLeft: true }] });
+
+      // عرض الأعمدة من المحتوى، مع حدّ أدنى للعرض الكلي كي تظهر الترويسة بحجم مقروء
+      var widths = [5];
+      head.forEach(function (h, c) {
+        var w = String(h == null ? '' : h).length;
+        body.forEach(function (r) { w = Math.max(w, String(r[c] == null ? '' : r[c]).length); });
+        widths.push(Math.min(Math.max(w + 3, 9), 42));
+      });
+      var px = function (w) { return Math.round(w * 7 + 5); }, total = widths.reduce(function (a, w) { return a + px(w); }, 0);
+      if (total < 780) { var k = 780 / total; widths = widths.map(function (w) { return w * k; }); total = widths.reduce(function (a, w) { return a + px(w); }, 0); }
+      ws.columns = widths.map(function (w) { return { width: w }; });
+
+      // الترويسة: صورة تغطي عرض الجدول، وتحجز صفوفًا بالارتفاع المناسب
+      var imgH = Math.round(total * 600 / 3200), imgRows = Math.ceil(imgH / 20);
+      for (var i = 1; i <= imgRows; i++) ws.getRow(i).height = 15;
+      ws.addImage(wb.addImage({ buffer: res[1], extension: 'png' }), { tl: { col: 0, row: 0 }, ext: { width: total, height: imgH } });
+
+      var r = imgRows + 1;
+      ws.mergeCells(r, 1, r, ncol); var t = ws.getCell(r, 1);
+      t.value = title; t.font = { name: 'Tahoma', size: 18, bold: true, color: { argb: 'FF0A2E4D' } }; t.alignment = { horizontal: 'center', vertical: 'middle' }; ws.getRow(r).height = 32;
+      r++; ws.mergeCells(r, 1, r, ncol); var m = ws.getCell(r, 1);
+      m.value = metaLine(body.length); m.font = { name: 'Tahoma', size: 11, color: { argb: 'FF7088A0' } }; m.alignment = { horizontal: 'center' };
+      r += 2;
+
+      var hr = r, line = { style: 'thin', color: { argb: 'FFDCE9F3' } }, box = { top: line, bottom: line, left: line, right: line };
+      var hrow = ws.getRow(hr); hrow.height = 26;
+      ['#'].concat(head).forEach(function (h, c) {
+        var cell = hrow.getCell(c + 1); cell.value = h;
+        cell.font = { name: 'Tahoma', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B5F9B' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; cell.border = box;
+      });
+      body.forEach(function (row, i) {
+        var xr = ws.getRow(hr + 1 + i);
+        [i + 1].concat(row).forEach(function (v, c) {
+          var cell = xr.getCell(c + 1); cell.value = v == null ? '' : v;
+          cell.font = { name: 'Tahoma', size: 11, color: { argb: 'FF34495C' } };
+          cell.alignment = { horizontal: c === 0 || typeof v === 'number' ? 'center' : 'right', vertical: 'middle', wrapText: true };
+          cell.border = box;
+          if (i % 2) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F8FC' } };
+        });
+      });
+      ws.views = [{ rightToLeft: true, state: 'frozen', ySplit: hr }];
+      ws.pageSetup = { paperSize: 9, orientation: ncol > 7 ? 'landscape' : 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+        margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.5, header: 0.2, footer: 0.2 } };
+      ws.pageSetup.printTitlesRow = hr + ':' + hr;
+      return wb.xlsx.writeBuffer();
+    }).then(function (buf) {
+      save(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename + '-' + stampName() + '.xlsx');
+    }).catch(function (e) { alert('تعذّر تصدير Excel: ' + (e.message || e)); });
+  };
+
+  // ---------- ترويسة الطباعة العامة (زر «طباعة» وCtrl+P): اسم الشاشة والتاريخ تحت الصورة ----------
+  window.addEventListener('beforeprint', function () {
+    var m = document.getElementById('print-meta'); if (!m) return;
+    var h = document.querySelector('#app h2');
+    m.textContent = (h ? h.textContent + ' · ' : '') + metaLine();
+  });
+})();

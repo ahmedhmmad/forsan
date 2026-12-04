@@ -54,7 +54,7 @@
       view.rows = rows;
     }
     var stages = F.CFG.STAGES;
-    app.innerHTML = '<div class="page-head"><div><h2>الطلاب</h2><p>سجل طلاب المركز وبيانات التواصل مع أولياء الأمور</p></div><div class="actions"><button class="btn" id="stu-csv">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير CSV</button></div></div>' +
+    app.innerHTML = '<div class="page-head"><div><h2>الطلاب</h2><p>سجل طلاب المركز وبيانات التواصل مع أولياء الأمور</p></div><div class="actions"><button class="btn" id="stu-xlsx">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير Excel</button><button class="btn" id="stu-pdf">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير PDF</button></div></div>' +
       '<div class="alert" style="margin-bottom:14px"><span>هذا سجل الطلاب المسجّلين فعليًا (' + n(d.students.length) + ')، وهو يختلف عن الأعداد المعتمدة في ملف الصفوف (' + n(d.sections.reduce(function (a, x) { return a + x.planned.total; }, 0)) + '). مطابقة السجل ستكون في شاشة مخصّصة لاحقًا.</span></div>' +
       '<div class="chips" id="stu-chips"><button class="chip" data-stage="" aria-pressed="false">الكل<b>' + n(d.students.length) + '</b></button>' +
       stages.map(function (g) { return '<button class="chip" data-stage="' + g + '" aria-pressed="false">' + g + '<b>' + n(d.students.filter(function (s) { return s.stage === g; }).length) + '</b></button>'; }).join('') + '</div>' +
@@ -70,10 +70,12 @@
     var bind = function (id, key) { F.el(id).oninput = F.el(id).onchange = function (e) { st[key] = e.target.value; st.page = 1; view(); }; };
     bind('f-q', 'q'); bind('f-section', 'section'); bind('f-gender', 'gender'); bind('f-status', 'status'); bind('f-flag', 'flag');
     F.el('stu-chips').onclick = function (e) { var c = e.target.closest('.chip'); if (!c) return; st.stage = c.dataset.stage; st.page = 1; view(); };
-    F.el('stu-csv').onclick = function () {
+    function stuRows() {
       var rows = d.students.filter(match);
-      F.download('students.csv', F.csv([['الاسم', 'الشعبة', 'المرحلة', 'الجنس', 'هاتف ولي الأمر', 'الحالة']].concat(rows.map(function (s) { return [s.name, s.section, s.stage, s.gender, s.phone, s.status]; }))));
-    };
+      return [['الاسم', 'الشعبة', 'المرحلة', 'الجنس', 'هاتف ولي الأمر', 'الحالة']].concat(rows.map(function (s) { return [s.name, s.section, s.stage, s.gender, s.phone, s.status]; }));
+    }
+    F.el('stu-xlsx').onclick = function () { F.exportXlsx('students', 'سجل الطلاب', stuRows()); };
+    F.el('stu-pdf').onclick = function () { F.exportPdf('سجل الطلاب', stuRows()); };
     view();
   });
 })();

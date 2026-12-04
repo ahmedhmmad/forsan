@@ -113,7 +113,7 @@
     }).join('');
     var foot = '<tr><td></td><td>المتوسط</td>' + items.map(function (it) { return '<td data-avg="' + it.id + '"></td>'; }).join('') + '<td data-avg="_tot"></td><td data-avg="_pct"></td><td></td></tr>' +
       '<tr><td></td><td>الأعلى / الأدنى</td>' + items.map(function (it) { return '<td data-mm="' + it.id + '"></td>'; }).join('') + '<td data-mm="_tot"></td><td></td><td></td></tr>';
-    box.innerHTML = '<div class="actions no-print" style="margin-bottom:12px"><button class="btn" id="g-csv">تصدير CSV</button><button class="btn" id="g-print">طباعة</button><span class="save-state" id="save-state"></span>' +
+    box.innerHTML = '<div class="actions no-print" style="margin-bottom:12px"><button class="btn" id="g-xlsx">تصدير Excel</button><button class="btn" id="g-pdf">تصدير PDF</button><button class="btn" id="g-print">طباعة</button><span class="save-state" id="save-state"></span>' +
       '<span style="margin-inline-start:auto" class="save-state">مجموع درجات الفصل: <b class="num">' + fmt(maxSum) + '</b></span></div>' +
       '<div class="table-wrap"><table class="t g"><thead><tr><th>#</th><th>الطالب</th>' + items.map(function (it) { return '<th>' + esc(it.name) + '<br><span class="save-state">من <span class="num">' + fmt(it.max) + '</span></span></th>'; }).join('') + '<th>المجموع <span class="save-state">(' + fmt(maxSum) + ')</span></th><th>النسبة</th><th>التقدير</th></tr></thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>';
     stu.forEach(function (s) { updateRow(items, bk, s); }); updateFoot(items, bk, stu);
@@ -156,10 +156,11 @@
     };
     box.onclick = function (e) {
       if (e.target.closest('#g-print')) window.print();
-      else if (e.target.closest('#g-csv')) {
+      else if (e.target.closest('#g-xlsx') || e.target.closest('#g-pdf')) {
         var bk = bucket(false), rows = [['الطالب'].concat(items.map(function (i) { return i.name + ' (' + i.max + ')'; }), ['المجموع', 'النسبة %'])];
         stu.forEach(function (s) { var t = totals(items, bk, s); rows.push([s.name].concat(items.map(function (i) { var v = (bk[i.id] || {})[s.id]; return v == null ? '' : v; }), [t.any ? t.tot : '', t.any ? Math.round(t.pct * 10) / 10 : ''])); });
-        F.download('grades-' + sec.name + '-' + sel.subject + '.csv', F.csv(rows));
+        var ttl = 'درجات ' + sec.name + ' — ' + sel.subject;
+        if (e.target.closest('#g-pdf')) F.exportPdf(ttl, rows); else F.exportXlsx('grades-' + sec.name + '-' + sel.subject, ttl, rows);
       }
     };
   }
@@ -180,10 +181,12 @@
       return { html: '<tr><td class="n">' + n(i + 1) + '</td><td class="nm">' + esc(s.name) + '</td>' + cells + '<td>' + (avg == null ? '—' : '<b class="num">' + fmt(avg) + '%</b>') + '</td><td>' + (lb ? '<span class="tag ' + lb[1] + '">' + lb[0] + '</span>' : '—') + '</td></tr>',
         csv: [s.name].concat(bks.map(function (bk) { var t = totals(items, bk, s); return t.any ? Math.round(t.pct * 10) / 10 : ''; }), [avg == null ? '' : Math.round(avg * 10) / 10]) };
     });
-    box.innerHTML = '<div class="actions no-print" style="margin-bottom:12px"><button class="btn" id="s-csv">تصدير CSV</button><button class="btn" id="s-print">طباعة</button><span class="save-state">النسبة المئوية في كل مادة — ' + n(filled) + ' من ' + n(subjects.length) + ' مواد فيها درجات</span></div>' +
+    box.innerHTML = '<div class="actions no-print" style="margin-bottom:12px"><button class="btn" id="s-xlsx">تصدير Excel</button><button class="btn" id="s-pdf">تصدير PDF</button><button class="btn" id="s-print">طباعة</button><span class="save-state">النسبة المئوية في كل مادة — ' + n(filled) + ' من ' + n(subjects.length) + ' مواد فيها درجات</span></div>' +
       '<div class="table-wrap"><table class="t g"><thead><tr><th>#</th><th>الطالب</th>' + subjects.map(function (s) { return '<th>' + esc(s) + '</th>'; }).join('') + '<th>المعدل</th><th>التقدير</th></tr></thead><tbody>' + rows.map(function (r) { return r.html; }).join('') + '</tbody></table></div>';
     F.el('s-print').onclick = function () { window.print(); };
-    F.el('s-csv').onclick = function () { F.download('class-sheet-' + sec.name + '.csv', F.csv([['الطالب'].concat(subjects, ['المعدل %'])].concat(rows.map(function (r) { return r.csv; })))); };
+    function sheetRows() { return [['الطالب'].concat(subjects, ['المعدل %'])].concat(rows.map(function (r) { return r.csv; })); }
+    F.el('s-xlsx').onclick = function () { F.exportXlsx('class-sheet-' + sec.name, 'كشف درجات ' + sec.name, sheetRows()); };
+    F.el('s-pdf').onclick = function () { F.exportPdf('كشف درجات ' + sec.name, sheetRows()); };
   }
 
   // ---------- إعداد الدرجات (المدير العام يعدّل، والمدير يطّلع) ----------

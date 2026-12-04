@@ -35,7 +35,7 @@
       F.el('stf-count').innerHTML = 'عرض ' + n(rows.length) + ' من ' + n(d.staff.length) + ' عاملًا';
       F.el('stf-chips').querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', String(st.category === c.dataset.cat)); });
     }
-    app.innerHTML = '<div class="page-head"><div><h2>العاملون</h2><p>الإدارة والمعلمون والإداريون في المركز</p></div><div class="actions">' + (canAdd ? '<button class="btn primary" id="stf-new">+ عامل جديد</button>' : '') + '<button class="btn" id="stf-csv">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير CSV</button></div></div>' +
+    app.innerHTML = '<div class="page-head"><div><h2>العاملون</h2><p>الإدارة والمعلمون والإداريون في المركز</p></div><div class="actions">' + (canAdd ? '<button class="btn primary" id="stf-new">+ عامل جديد</button>' : '') + '<button class="btn" id="stf-xlsx">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير Excel</button><button class="btn" id="stf-pdf">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير PDF</button></div></div>' +
       '<div id="stf-form-box"></div>' +
       '<div class="chips" id="stf-chips"><button class="chip" data-cat="" aria-pressed="false">الكل<b>' + n(d.staff.length) + '</b></button>' +
       CATS.map(function (c) { return '<button class="chip" data-cat="' + c + '" aria-pressed="false">' + c + '<b>' + n(d.staff.filter(function (p) { return p.category === c; }).length) + '</b></button>'; }).join('') + '</div>' +
@@ -49,9 +49,11 @@
     var bind = function (id, key) { F.el(id).oninput = F.el(id).onchange = function (e) { st[key] = e.target.value; view(); }; };
     bind('s-q', 'q'); bind('s-status', 'status'); bind('s-flag', 'flag');
     F.el('stf-chips').onclick = function (e) { var c = e.target.closest('.chip'); if (!c) return; st.category = c.dataset.cat; view(); };
-    F.el('stf-csv').onclick = function () {
-      F.download('staff.csv', F.csv([['الاسم', 'الوظيفة', 'المادة/التخصص', 'الفئة', 'الهاتف', 'بداية العمل', 'الحالة']].concat(d.staff.filter(match).map(function (p) { return [p.name, p.job, p.subject || p.specialty, p.category, p.phone, p.start, p.status]; }))));
-    };
+    function stfRows() {
+      return [['الاسم', 'الوظيفة', 'المادة/التخصص', 'الفئة', 'الهاتف', 'بداية العمل', 'الحالة']].concat(d.staff.filter(match).map(function (p) { return [p.name, p.job, p.subject || p.specialty, p.category, p.phone, p.start, p.status]; }));
+    }
+    F.el('stf-xlsx').onclick = function () { F.exportXlsx('staff', 'سجل العاملين', stfRows()); };
+    F.el('stf-pdf').onclick = function () { F.exportPdf('سجل العاملين', stfRows()); };
     function field(id, label, extra) { return '<label class="field"><span>' + label + '</span><input id="' + id + '" ' + (extra || '') + '></label>'; }
     function formHtml() {
       return '<form class="card" id="stf-form" style="margin-bottom:14px"><h3 style="margin-top:0">عامل جديد</h3><div class="filters" style="margin:0 0 8px">' +
