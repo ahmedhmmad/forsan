@@ -21,7 +21,7 @@
         '<div class="table-wrap"><table class="t"><thead><tr><th>رقم الهوية (اسم المستخدم)</th><th>الاسم</th><th>الدور</th><th>سجل العامل</th><th></th></tr></thead><tbody>' +
         profiles.map(function (p) {
           var mine = assigns.filter(function (a) { return a.user_id === p.id; });
-          var row = '<tr data-id="' + p.id + '"><td class="num">' + esc(F.shownName(p.email)) + ' <button class="btn sm u-rename" title="تغيير اسم المستخدم" aria-label="تغيير اسم المستخدم">✎</button></td><td><input class="cfg-in u-name" value="' + esc(p.full_name) + '" style="min-width:160px"></td>' +
+          var row = '<tr data-id="' + p.id + '"><td class="num">' + esc(F.shownName(p.email)) + ' <button class="btn sm u-rename" title="تغيير اسم المستخدم" aria-label="تغيير اسم المستخدم">✎</button> <button class="btn sm u-reset" title="إعادة تعيين كلمة المرور" aria-label="إعادة تعيين كلمة المرور">🔑</button></td><td><input class="cfg-in u-name" value="' + esc(p.full_name) + '" style="min-width:160px"></td>' +
             '<td><select class="u-role">' + roles.map(function (r) { return opt(r, F.ROLES[r], p.role); }).join('') + '</select></td>' +
             '<td><select class="u-staff">' + opt('', '— بلا ربط —', p.staff_id || '') + d.staff.map(function (s) { return opt(s.id, s.name, p.staff_id || ''); }).join('') + '</select></td>' +
             '<td style="white-space:nowrap"><button class="btn sm primary u-save">حفظ</button> ' + (p.role === 'teacher' ? '<button class="btn sm u-classes">الشعب والمواد <b class="num">' + mine.length + '</b></button>' : '') + '</td></tr>';
@@ -76,6 +76,20 @@
             return sb.functions.invoke('update-username', { body: { user_id: pr.id, email: email } }).then(function (r) {
               if (!r.error) { pr.email = email; render(); return; }
               var res = r.error.context;   // الاستجابة الأصلية تحمل رسالة الدالة بالعربية
+              return (res && res.json ? res.json() : Promise.reject()).then(function (j) { return { error: j.error || r.error.message }; }, function () { return { error: r.error.message }; });
+            });
+          },
+        });
+      } else if (t.closest('.u-reset') && tr) {
+        var rp = profiles.find(function (x) { return x.id === tr.dataset.id; }); if (!rp) return;
+        F.openEditor({
+          title: 'إعادة تعيين كلمة المرور', sub: (rp.full_name || F.shownName(rp.email)) + ' — سيُلزَم بتغييرها عند أول دخول', values: { password: '123456' },
+          groups: [{ fields: [{ k: 'password', label: 'كلمة المرور المؤقتة (6 أحرف على الأقل)', required: true, dir: 'ltr', full: true }] }],
+          onSave: function (v) {
+            if (v.password.length < 6) return { error: 'كلمة المرور 6 أحرف على الأقل' };
+            return sb.functions.invoke('reset-password', { body: { user_id: rp.id, password: v.password } }).then(function (r) {
+              if (!r.error) return;
+              var res = r.error.context;
               return (res && res.json ? res.json() : Promise.reject()).then(function (j) { return { error: j.error || r.error.message }; }, function () { return { error: r.error.message }; });
             });
           },
