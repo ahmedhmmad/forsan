@@ -48,6 +48,7 @@ const datasets = {
 const pageSize = 30;
 const admissionStatus = { pending: 'قيد المراجعة', accepted: 'مقبول', rejected: 'مرفوض' };
 const login = document.querySelector('#login');
+const activation = document.querySelector('#teacher-activation');
 const workspace = document.querySelector('#workspace');
 const sections = document.querySelector('#sections');
 const records = document.querySelector('#records');
@@ -103,6 +104,7 @@ async function loadIdentity(session) {
   records.replaceChildren();
   sections.replaceChildren();
   workspace.hidden = true;
+  activation.hidden = true;
   login.hidden = Boolean(session);
   status.textContent = session ? 'جارٍ التحقق من الصلاحيات…' : '';
   if (!session) return;
@@ -468,11 +470,7 @@ function showTeacherAccountForm(editor, refresh) {
   const username = field(form, 'teacher_login', 'اسم المستخدم أو رقم الهوية', 64, true);
   username.dir = 'ltr';
   username.autocomplete = 'off';
-  const password = field(form, 'teacher_password', 'كلمة المرور', 72, true);
-  password.type = 'password';
-  password.autocomplete = 'new-password';
-  password.minLength = 12;
-  add(form, 'p', 'استخدم 12 حرفًا على الأقل. يُسند الرصد للمعلّم من قسم الدرجات بعد إنشاء الحساب.');
+  add(form, 'p', 'كلمة المرور المؤقتة 123456. سلّم المعلّم رمز التفعيل الخاص به بعد الإنشاء.');
   const actions = add(form, 'div');
   actions.className = 'admin-toolbar';
   const save = add(actions, 'button', 'إنشاء الحساب');
@@ -480,37 +478,57 @@ function showTeacherAccountForm(editor, refresh) {
   const cancel = button(actions, 'إلغاء', () => editor.replaceChildren());
   const message = add(form, 'p');
   message.setAttribute('role', 'status');
+  const code = add(form, 'output');
+  code.dir = 'ltr';
+  code.hidden = true;
   name.focus();
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const alias = username.value.includes('@') ? '' : authIdentifier(username.value);
-    const length = new TextEncoder().encode(password.value).length;
-    if (!alias || !name.value.trim() || length < 12 || length > 72) {
-      message.textContent = 'تحقق من الاسم والمعرّف وطول كلمة المرور.';
+    if (!alias || !name.value.trim()) {
+      message.textContent = 'تحقق من الاسم ومعرّف الحساب.';
       return;
     }
+    code.hidden = true;
     save.disabled = true;
     cancel.disabled = true;
     try {
-      const { error } = await db.rpc('create_teacher_account', {
-        p_login: displayIdentifier(alias), p_name: name.value.trim(), p_password: password.value,
+      const { data, error } = await db.rpc('create_teacher_account', {
+        p_login: displayIdentifier(alias), p_name: name.value.trim(),
       });
       if (error) {
         message.textContent = error.code === '23505' ? 'اسم المستخدم أو رقم الهوية مستخدم بالفعل.' : 'تعذّر إنشاء الحساب.';
         return;
       }
       form.reset();
-      message.textContent = 'أُنشئ حساب المعلّم. يمكنه الدخول باسم المستخدم أو رقم الهوية.';
+      message.textContent = 'أُنشئ الحساب. سلّم المعلّم رمز التفعيل التالي على نحو خاص.';
+      code.textContent = data;
+      code.hidden = false;
       await refresh();
     } catch {
       message.textContent = 'تعذّر الاتصال. افحص قائمة الحسابات قبل إعادة المحاولة.';
     } finally {
-      password.value = '';
       save.disabled = false;
       cancel.disabled = false;
     }
   });
+}
+
+function showActivation(identifier = '') {
+  login.hidden = true;
+  activation.reset();
+  activation.hidden = false;
+  activation.elements.identifier.value = identifier;
+  activation.elements[identifier ? 'temporary' : 'identifier'].focus();
+  status.textContent = '';
+}
+
+function isEasyPassword(value) {
+  const numeric = value.replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15));
+  return !numeric || numeric === '123456' || /^[0-9]{1,3}$/.test(numeric) ||
+    /^([0-9]{1,3})\1+$/.test(numeric) || '01234567890123456789'.includes(numeric) ||
+    '98765432109876543210'.includes(numeric);
 }
 
 async function renderSections(section) {
@@ -576,11 +594,67 @@ async function start() {
     }
   });
 
+  document.querySelector('#show-teacher-activation').addEventListener('click', () => showActivation());
+  document.querySelector('#cancel-teacher-activation').addEventListener('click', () => {
+    activation.reset();
+    activation.hidden = true;
+    login.hidden = false;
+    status.textContent = '';
+    login.elements.login.focus();
+  });
+  activation.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const { identifier, temporary, code, nextPassword } = activation.elements;
+    const email = identifier.value.includes('@') ? '' : authIdentifier(identifier.value);
+    if (isEasyPassword(nextPassword.value) || new TextEncoder().encode(nextPassword.value).length > 72) {
+      status.textContent = 'اختر كلمة مرور غير 123456 أو تسلسل رقمي سهل التخمين.';
+      return;
+    }
+    if (!email || temporary.value !== '123456' || !/^[a-f0-9]{32}$/i.test(code.value.trim())) {
+      status.textContent = 'تحقق من اسم المستخدم وكلمة المرور المؤقتة ورمز التفعيل.';
+      return;
+    }
+    const submit = activation.querySelector('[type="submit"]');
+    submit.disabled = true;
+    status.textContent = 'جارٍ تفعيل الحساب…';
+    try {
+      const password = nextPassword.value;
+      const { error } = await db.rpc('activate_teacher_account', {
+        p_login: displayIdentifier(email), p_temporary_password: temporary.value,
+        p_code: code.value.trim().toLowerCase(), p_password: password,
+      });
+      if (error) {
+        status.textContent = 'تعذّر تفعيل الحساب. تحقق من الرمز ومن أن الحساب بانتظار التفعيل.';
+        return;
+      }
+      const { error: signInError } = await db.auth.signInWithPassword({ email, password });
+      if (signInError) {
+        activation.hidden = true;
+        login.hidden = false;
+        status.textContent = 'فُعّل الحساب. سجّل الدخول بكلمة المرور الدائمة.';
+      }
+    } catch {
+      status.textContent = 'تعذّر الاتصال. جرّب الدخول بكلمة المرور الدائمة إذا اكتمل التفعيل.';
+    } finally {
+      temporary.value = '';
+      code.value = '';
+      nextPassword.value = '';
+      submit.disabled = false;
+    }
+  });
+
   login.addEventListener('submit', async (event) => {
     event.preventDefault();
     const email = authIdentifier(login.elements.login.value);
     if (!email) {
       status.textContent = 'أدخل اسم المستخدم أو رقم الهوية كما عيّنه المركز.';
+      return;
+    }
+    if (email.endsWith(usernameSuffix) && login.elements.password.value === '123456') {
+      showActivation(login.elements.login.value.trim());
+      activation.elements.temporary.value = '123456';
+      login.elements.password.value = '';
+      activation.elements.code.focus();
       return;
     }
     const submit = login.querySelector('button');

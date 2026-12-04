@@ -32,6 +32,16 @@
         <p>يمكن للمدير العام استخدام بريد حسابه الحالي.</p>
         <label>كلمة المرور <input type="password" name="password" dir="ltr" autocomplete="current-password" required></label>
         <button type="submit">دخول</button>
+        <button type="button" id="show-teacher-activation" aria-controls="teacher-activation">تفعيل حساب معلّم جديد</button>
+      </form>
+      <form id="teacher-activation" class="period admin-form" hidden>
+        <h2>تفعيل حساب المعلّم</h2>
+        <label>اسم المستخدم أو رقم الهوية <input name="identifier" dir="ltr" required autocomplete="username"></label>
+        <label>كلمة المرور المؤقتة <input name="temporary" type="password" dir="ltr" required autocomplete="off"></label>
+        <label>رمز التفعيل من المدير <input name="code" dir="ltr" required autocomplete="off" maxlength="32"></label>
+        <label>كلمة المرور الدائمة <input name="nextPassword" type="password" required autocomplete="new-password"></label>
+        <button type="submit">تفعيل الحساب وتسجيل الدخول</button>
+        <button type="button" id="cancel-teacher-activation">العودة إلى تسجيل الدخول</button>
       </form>
       <section id="workspace" class="period home-access" aria-label="السجلات الفعلية" hidden>
         <div class="admin-toolbar"><span id="identity"></span><button type="button" id="logout">تسجيل الخروج</button></div>
