@@ -8,3 +8,7 @@
 3. `03_grades.sql` — بنود الدرجات والدرجات وتكليف المعلمين.
 
 قاعدة: كل دالة SQL معرّفة في ملف واحد فقط، فلا تنسخها إلى ملف آخر.
+
+## Edge Function: create-user
+`functions/create-user/index.ts` تنشئ حسابًا جديدًا من شاشة **المستخدمون** (زر «+ مستخدم جديد»). للمدير العام فقط: تتحقق من دور المنادي بـ `my_role()` ثم تنشئ الحساب بمفتاح service_role الذي يبقى داخل الدالة.
+نشرها: `supabase functions deploy create-user` (أو عبر لوحة Supabase › Edge Functions). `verify_jwt` مفعّل.

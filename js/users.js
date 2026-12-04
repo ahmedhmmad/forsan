@@ -1,17 +1,23 @@
 // شاشة المستخدمين (المدير العام فقط): تفعيل الحسابات وتحديد الدور وربطها بسجل عامل، وتكليف المعلمين بالشعب والمواد.
-// الحسابات تُنشأ من Supabase › Authentication › Users؛ تظهر هنا بدور «بانتظار التفعيل». الصلاحيات الفعلية تفرضها RLS.
+// الحسابات تُنشأ من هنا (Edge Function «create-user»، للمدير العام فقط) أو من Supabase › Authentication › Users فتظهر «بانتظار التفعيل». الصلاحيات الفعلية تفرضها RLS.
 (function () {
   var F = FG, esc = F.esc, n = F.n;
 
   F.register('users', function (app) {
     if (F.S.local) { app.innerHTML = '<div class="page-head"><div><h2>المستخدمون</h2></div></div><div class="card empty">إدارة المستخدمين تحتاج الربط بـ Supabase (docs/SETUP.md). الوضع المحلي بلا حسابات.</div>'; return; }
-    var sb = F.S.sb, d = F.S.data, profiles = [], assigns = [], open = null;
+    var sb = F.S.sb, d = F.S.data, profiles = [], assigns = [], open = null, showNew = false;
     function opt(v, l, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>'; }
     function err(e) { alert('تعذّر التنفيذ: ' + (e.message || e)); }
 
     function render() {
       var roles = ['pending', 'superadmin', 'manager', 'registrar', 'teacher'];
-      app.innerHTML = '<div class="page-head"><div><h2>المستخدمون</h2><p>تفعيل الحسابات وتحديد الصلاحيات. الحسابات الجديدة تظهر «بانتظار التفعيل».</p></div></div>' +
+      app.innerHTML = '<div class="page-head"><div><h2>المستخدمون</h2><p>تفعيل الحسابات وتحديد الصلاحيات. الحسابات الجديدة تظهر «بانتظار التفعيل».</p></div><button class="btn primary" id="u-new">+ مستخدم جديد</button></div>' +
+        (showNew ? '<form class="card" id="u-form" style="margin-bottom:14px"><div class="filters" style="margin:0 0 8px">' +
+          '<label class="field"><span>البريد الإلكتروني</span><input id="n-email" type="email" required dir="ltr"></label>' +
+          '<label class="field"><span>الاسم</span><input id="n-name"></label>' +
+          '<label class="field"><span>كلمة المرور (8 أحرف على الأقل)</span><input id="n-pass" type="text" minlength="8" required dir="ltr" autocomplete="off"></label>' +
+          '<label class="field"><span>الدور</span><select id="n-role">' + roles.filter(function (r) { return r !== 'pending'; }).map(function (r) { return opt(r, F.ROLES[r], 'superadmin'); }).join('') + '</select></label></div>' +
+          '<button class="btn primary" type="submit" id="n-save">إنشاء الحساب</button> <button class="btn" type="button" id="n-cancel">إلغاء</button> <span class="save-state" id="n-msg"></span></form>' : '') +
         '<div class="table-wrap"><table class="t"><thead><tr><th>البريد</th><th>الاسم</th><th>الدور</th><th>سجل العامل</th><th></th></tr></thead><tbody>' +
         profiles.map(function (p) {
           var mine = assigns.filter(function (a) { return a.user_id === p.id; });
@@ -28,6 +34,20 @@
           }
           return row;
         }).join('') + '</tbody></table></div>';
+      F.el('u-new').onclick = function () { showNew = !showNew; render(); };
+      var f = F.el('u-form'); if (!f) return;
+      F.el('n-cancel').onclick = function () { showNew = false; render(); };
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var btn = F.el('n-save'), msg = F.el('n-msg'); btn.disabled = true; msg.textContent = 'جارٍ الإنشاء…';
+        function fail(text) { btn.disabled = false; msg.textContent = ''; err(text); }
+        sb.functions.invoke('create-user', { body: { email: F.el('n-email').value, full_name: F.el('n-name').value, password: F.el('n-pass').value, role: F.el('n-role').value } }).then(function (r) {
+          if (!r.error) { showNew = false; return load(); }
+          var res = r.error.context;   // الاستجابة الأصلية تحمل رسالة الدالة بالعربية
+          if (res && res.json) res.json().then(function (j) { fail(j.error || r.error.message); }, function () { fail(r.error.message); });
+          else fail(r.error.message);
+        });
+      };
     }
     function load() {
       app.innerHTML = '<div class="loading">جارٍ التحميل…</div>';
