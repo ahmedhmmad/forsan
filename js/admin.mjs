@@ -108,6 +108,9 @@ async function loadIdentity(session) {
   sections.replaceChildren();
   workspace.hidden = true;
   activation.hidden = true;
+  document.body.classList.toggle('staff-signin', !session);
+  if (session) workspace.before(status);
+  else document.querySelector('#signin-body').prepend(status);
   login.hidden = Boolean(session);
   status.textContent = session ? 'جارٍ التحقق من الصلاحيات…' : '';
   if (!session) return;

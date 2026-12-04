@@ -560,3 +560,59 @@ button:disabled { cursor: default; }
   .grade-print-preview > :is(h2, .admin-toolbar) { display: none; }
   .grade-print-preview article { margin: 0; padding: 0; border: 0; }
 }
+
+/* Staff sign-in uses the public site's palette and center artwork. */
+.signin-shell { display: none; }
+.staff-signin .dashboard-sidebar,
+.staff-signin .admin-page-banner { display: none; }
+.staff-signin .dashboard-main { margin: 0; }
+.staff-signin .dashboard-content {
+  display: grid;
+  align-items: center;
+  min-height: 100svh;
+  max-width: 1180px;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+.staff-signin .signin-shell {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  border: 1px solid #d8e5eb;
+  border-radius: 24px;
+  background: white;
+  overflow: hidden;
+  box-shadow: 0 22px 60px #142e4a1a;
+}
+.signin-brand-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 33rem;
+  padding: clamp(1.3rem, 3vw, 2.7rem);
+  color: white;
+  background: linear-gradient(180deg, #102741a8, #102741f0), url('assets/fursan-hero.png') center / cover;
+}
+.signin-site { color: white; align-self: flex-start; text-underline-offset: .25em; }
+.signin-brand-copy p { margin: .8rem 0 .25rem; color: #a5eadf; font-weight: 700; }
+.signin-brand-copy h1 { margin: 0; color: white; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.2; }
+.signin-body { align-self: center; padding: clamp(1.35rem, 4vw, 3.4rem); }
+.signin-body #admin-status { margin: 0 0 1rem; color: #8c2c27; }
+.signin-body #admin-status:empty { display: none; }
+.signin-body .admin-form {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: .9rem;
+}
+.signin-body h2 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); }
+.signin-intro, .signin-help { margin: 0; color: #52687b; }
+.signin-body label { font-weight: 700; }
+.signin-body input { min-width: 0; min-height: 3rem; width: 100%; background: #f7fafb; }
+.signin-body .admin-form > button { width: 100%; min-height: 3rem; font-weight: 700; }
+.signin-body .admin-form > button[type="button"] { background: white; color: var(--navy); }
+@media (max-width: 700px) {
+  .staff-signin .signin-shell { grid-template-columns: 1fr; }
+  .signin-brand-panel { min-height: 13rem; gap: 1rem; }
+  .signin-brand-copy img { width: 52px; height: 52px; }
+}
