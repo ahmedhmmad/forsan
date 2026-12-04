@@ -10,99 +10,100 @@
     height: 300px;
     overflow: hidden;
     background: #fff;
-    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    font-family: Tahoma, Arial, sans-serif;
   }
   .letterhead {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 32px;
+    gap: 42px;
     width: 100%;
     height: 100%;
-    padding: 0 58px 12px;
-    border-top: 7px solid #f2e7dc;
+    padding: 0 69px 9px;
+    background: #fdf9f8;
+  }
+  .letterhead::after {
+    position: absolute;
+    inset: auto 69px 20px;
+    height: 2px;
+    content: "";
+    background: linear-gradient(to left, #703c56 0 14%, #cf9c94 14% 100%);
   }
   .mark {
-    width: 160px;
-    height: 160px;
-    object-fit: contain;
+    flex: none;
+    width: 159px;
+    height: 170px;
+    color: #fff5ef;
   }
+  .identity { position: relative; }
   h1 {
-    color: #19374a;
-    font-size: 69px;
-    line-height: 1.25;
+    color: #45253c;
+    font-family: "Arabic Typesetting", "Traditional Arabic", serif;
+    font-size: 102px;
+    font-weight: 700;
+    line-height: .94;
   }
   .en {
-    margin-top: 7px;
-    color: #326475;
-    font-size: 23px;
-    font-weight: 600;
-    letter-spacing: 2.5px;
+    margin-top: 10px;
+    color: #6d475e;
+    font-family: Georgia, serif;
+    font-size: 21px;
+    letter-spacing: 2.8px;
     direction: ltr;
     text-align: right;
   }
   .details {
     display: flex;
     align-items: center;
-    gap: 15px;
-    margin-top: 17px;
-    color: #465a63;
-    font-size: 25px;
+    gap: 14px;
+    margin-top: 20px;
+    color: #59434f;
+    font-size: 22px;
   }
   .details span + span::before {
     content: "";
     display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-inline-end: 15px;
-    border-radius: 50%;
+    width: 5px;
+    height: 5px;
+    margin-inline-end: 14px;
     vertical-align: middle;
-    background: #b67853;
+    transform: rotate(45deg);
+    background: #a96768;
   }
-  .corner, .corner::before, .corner::after {
+  .arches {
     position: absolute;
-    inset: 0;
+    inset: 0 auto 0 0;
+    width: 405px;
+    overflow: hidden;
+    color: #dfc5d3;
     pointer-events: none;
   }
-  .corner {
-    background: #edf4f5;
-    clip-path: polygon(0 0, 22% 0, 10% 100%, 0 100%);
-  }
-  .corner::before {
-    content: "";
-    background: #d7e7e9;
-    clip-path: polygon(0 0, 15% 0, 3% 100%, 0 100%);
-  }
-  .corner::after {
-    content: "";
-    background: #d0a184;
-    clip-path: polygon(15% 0, 15.6% 0, 3.6% 100%, 3% 100%);
-  }
-  .rule {
-    position: absolute;
-    inset: auto 58px 16px;
-    height: 4px;
-    background: #326475;
-  }
-  .rule::after {
-    content: "";
-    display: block;
-    width: 160px;
-    height: 100%;
-    background: #b67853;
-  }
+  .arches path { fill: none; stroke: currentColor; stroke-width: 2; }
+  .arches .accent { stroke: #c88d8b; }
 </style>
 </head>
 <body>
   <header class="letterhead">
-    <div class="corner" aria-hidden="true"></div>
-    <img class="mark" src="../../assets/mark.png" alt="">
-    <div>
+    <svg class="arches" viewBox="0 0 405 300" aria-hidden="true">
+      <path d="M-129 302V188a181 181 0 0 1 362 0v114"/>
+      <path d="M-106 302V188a158 158 0 0 1 316 0v114"/>
+      <path class="accent" d="M-83 302V188a135 135 0 0 1 270 0v114"/>
+      <path d="M-60 302V188a112 112 0 0 1 224 0v114"/>
+      <path d="M-37 302V188a89 89 0 0 1 178 0v114"/>
+    </svg>
+    <svg class="mark" viewBox="0 0 159 170" role="img" aria-label="شعار فرسان الغد: رأس حصان">
+      <path fill="#542b48" d="M79.5 1a77 77 0 0 1 77 77v70a19 19 0 0 1-19 19h-116a19 19 0 0 1-19-19V78a77 77 0 0 1 77-77Z"/>
+      <path fill="none" stroke="#c88d8b" stroke-width="1.5" d="M79.5 10A68 68 0 0 1 147.5 78v68a12 12 0 0 1-12 12h-112a12 12 0 0 1-12-12V78a68 68 0 0 1 68-68Z"/>
+      <path fill="currentColor" d="M32 138c6-14 12-27 11-44-1-24 13-43 37-52l14-17 4 23c9 5 15 12 19 22l17 22c4 5 2 10-2 14l-8 6c-4 3-9 3-13-1l-12-12-18-4c7 12 9 26 5 43H32Z"/>
+      <path fill="none" stroke="#542b48" stroke-linecap="round" stroke-width="4" d="M51 124c14-13 13-32 14-42 1-10 7-20 16-25"/>
+      <circle cx="101" cy="70" r="3.5" fill="#542b48"/>
+      <path fill="#e7aaa0" d="M41 45c0 6 3 9 9 10-6 0-9 4-9 10-1-6-4-10-10-10 6-1 9-4 10-10Z"/>
+    </svg>
+    <div class="identity">
       <h1>مركز فرسان الغد التعليمي</h1>
       <p class="en" lang="en">FURSAN AL-GHAD EDUCATIONAL CENTER</p>
       <p class="details"><span>العاشر من رمضان</span><span>الفترة المسائية</span><span>من السبت إلى الأربعاء</span></p>
     </div>
-    <div class="rule" aria-hidden="true"></div>
   </header>
 </body>
 </html>
