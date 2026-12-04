@@ -39,10 +39,12 @@
   }
 
   var refresh = function () {};
+  // إضافة طالب جديد (s = null) أو تعديل طالب قائم
   function editStudent(s) {
-    var d = F.S.data;
+    var d = F.S.data, isNew = !s;
+    if (isNew) s = { id: crypto.randomUUID(), name: '', gender: '', phone: '', status: 'نشط', sectionId: '', sectionInferred: false };
     F.openEditor({
-      title: 'تعديل بيانات الطالب', sub: s.name,
+      title: isNew ? 'إضافة طالب جديد' : 'تعديل بيانات الطالب', sub: isNew ? '' : s.name,
       values: { name: s.name, gender: s.gender, phone: s.phone, status: s.status, section_id: s.sectionId || '' },
       groups: [{ fields: [
         { k: 'name', label: 'اسم الطالب', required: true, full: true },
@@ -54,13 +56,16 @@
       onSave: function (v) {
         var row = { name: v.name, gender: v.gender, phone: v.phone, status: v.status, section_id: v.section_id || null };
         if ((v.section_id || '') !== (s.sectionId || '')) row.section_inferred = false;   // الشعبة صارت مؤكدة يدويًا
-        return F.S.sb.from('students').update(row).eq('id', s.id).select('id').then(function (r) {
+        if (isNew) row = Object.assign({ id: s.id, section_inferred: false }, row);
+        var q = isNew ? F.S.sb.from('students').insert(row).select('id') : F.S.sb.from('students').update(row).eq('id', s.id).select('id');
+        return q.then(function (r) {
           if (r.error) return { error: r.error.message };
-          if (!r.data || !r.data.length) return { error: 'لم يُحفظ التعديل (لا تملك الصلاحية؟)' };
+          if (!r.data || !r.data.length) return { error: 'لم يُحفظ (لا تملك الصلاحية؟)' };
           var sec = d.secById[row.section_id];
           s.name = row.name; s.gender = row.gender; s.phone = row.phone; s.status = row.status; s.sectionId = row.section_id;
           s.section = sec ? sec.name : ''; s.stage = sec ? sec.stage : '';
           if ('section_inferred' in row) s.sectionInferred = false;
+          if (isNew) { d.students.push(s); alert('أُضيف الطالب «' + s.name + '» — ' + (s.section || 'بلا شعبة') + '.\nإن لم يظهر في القائمة فراجع الفلاتر (الشعبة/الحالة).'); }
           refresh();
         });
       },
@@ -87,7 +92,7 @@
     }
     refresh = view;
     var stages = F.CFG.STAGES;
-    app.innerHTML = '<div class="page-head"><div><h2>الطلاب</h2><p>سجل طلاب المركز وبيانات التواصل مع أولياء الأمور</p></div><div class="actions"><button class="btn" id="stu-xlsx">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير Excel</button><button class="btn" id="stu-pdf">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير PDF</button></div></div>' +
+    app.innerHTML = '<div class="page-head"><div><h2>الطلاب</h2><p>سجل طلاب المركز وبيانات التواصل مع أولياء الأمور</p></div><div class="actions">' + (!F.S.local && F.S.role === 'superadmin' ? '<button class="btn primary" id="stu-new">+ طالب جديد</button>' : '') + '<button class="btn" id="stu-xlsx">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير Excel</button><button class="btn" id="stu-pdf">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير PDF</button></div></div>' +
       '<div class="alert" style="margin-bottom:14px"><span>هذا سجل الطلاب المسجّلين فعليًا (' + n(d.students.length) + ')، وهو يختلف عن الأعداد المعتمدة في ملف الصفوف (' + n(d.sections.reduce(function (a, x) { return a + x.planned.total; }, 0)) + '). مطابقة السجل ستكون في شاشة مخصّصة لاحقًا.</span></div>' +
       '<div class="chips" id="stu-chips"><button class="chip" data-stage="" aria-pressed="false">الكل<b>' + n(d.students.length) + '</b></button>' +
       stages.map(function (g) { return '<button class="chip" data-stage="' + g + '" aria-pressed="false">' + g + '<b>' + n(d.students.filter(function (s) { return s.stage === g; }).length) + '</b></button>'; }).join('') + '</div>' +
@@ -107,6 +112,7 @@
       var rows = d.students.filter(match);
       return [['الاسم', 'الشعبة', 'المرحلة', 'الجنس', 'هاتف ولي الأمر', 'الحالة']].concat(rows.map(function (s) { return [s.name, s.section, s.stage, s.gender, s.phone, s.status]; }));
     }
+    if (F.el('stu-new')) F.el('stu-new').onclick = function () { editStudent(null); };
     F.el('stu-xlsx').onclick = function () { F.exportXlsx('students', 'سجل الطلاب', stuRows()); };
     F.el('stu-pdf').onclick = function () { F.exportPdf('سجل الطلاب', stuRows()); };
     view();
