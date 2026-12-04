@@ -47,6 +47,8 @@ alter table public.staff enable row level security;
 alter table public.students enable row level security;
 revoke all on public.sections, public.staff, public.students from anon, authenticated;
 grant select on public.sections, public.staff, public.students to authenticated;
+-- الاستيراد (tools/import-supabase.mjs) يعمل بدور service_role ويحتاج هذه الصلاحيات.
+grant select, insert, update on public.sections, public.staff, public.students to service_role;
 
 -- الشعب: كل حساب مفعّل. الطلاب (بهواتفهم) والعاملون: المدير العام والمدير والسكرتارية فقط.
 drop policy if exists sections_read on public.sections;
