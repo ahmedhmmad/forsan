@@ -102,7 +102,7 @@ window.FG = (function () {
     }).join('');
   }
   function route() {
-    if (!S.role || S.role === 'pending') return;   // قبل الدخول تتولى الشاشة showLogin/showPending
+    if (!S.role || S.role === 'pending' || S.mustChange) return;   // قبل الدخول تتولى الشاشة showLogin/showPending
     var r = parseHash(), page = S.pages[r.page] ? r.page : 'home';
     S.current = page; renderNav(page); document.body.classList.remove('nav-open');
     var app = el('app'); app.onclick = null;
@@ -119,8 +119,9 @@ window.FG = (function () {
     var u = el('userbar'); if (!u) return;
     if (S.local) { u.innerHTML = '<span class="side-note">وضع محلي تجريبي: بلا تسجيل دخول، والدرجات تُحفظ في هذا المتصفح فقط.</span>'; return; }
     var name = (S.profile && S.profile.full_name) || (S.user && shownName(S.user.email)) || '';
-    u.innerHTML = '<div class="who"><b>' + esc(name) + '</b><small>' + esc(ROLES[S.role] || '') + '</small></div><button type="button" class="btn sm" id="logout-btn">تسجيل الخروج</button>';
+    u.innerHTML = '<div class="who"><b>' + esc(name) + '</b><small>' + esc(ROLES[S.role] || '') + '</small></div><button type="button" class="btn sm" id="pw-open">كلمة المرور</button> <button type="button" class="btn sm" id="logout-btn">تسجيل الخروج</button>';
     el('logout-btn').onclick = function () { S.sb.auth.signOut(); };
+    el('pw-open').onclick = function () { showChangePassword(false); };
   }
   // اسم المستخدم ⇄ البريد الداخلي. من كتب «@» يُعامل كبريد كامل، وإلا أُضيف نطاق LOGIN_DOMAIN.
   // قيمة احتياطية: لو بقيت نسخة قديمة من config.js في ذاكرة المتصفح بلا LOGIN_DOMAIN
@@ -131,7 +132,7 @@ window.FG = (function () {
   }
   function shownName(email) { var suf = '@' + loginDomain(); email = String(email || ''); return email.slice(-suf.length) === suf ? email.slice(0, -suf.length) : email; }
   function validUser(u) { return /^[a-z0-9._-]+$/.test(u) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u); }
-  function resetSession() { S.user = S.profile = S.role = S.data = null; S.assign = []; el('userbar').innerHTML = ''; }
+  function resetSession() { S.mustChange = false; S.user = S.profile = S.role = S.data = null; S.assign = []; el('userbar').innerHTML = ''; }
   function showLogin(msg) {
     resetSession(); setAuthMode(true);
     el('app').innerHTML = '<form class="card login" id="login-form"><h2>تسجيل الدخول</h2><p class="save-state">أدخل بيانات حسابك في لوحة إدارة المركز.</p>' +
@@ -148,6 +149,36 @@ window.FG = (function () {
       }).catch(function () { showLogin('تعذّر الاتصال بالخادم'); });
     };
   }
+  // تغيير كلمة المرور: إجباري عند أول دخول (profiles.must_change_password)، واختياري من شريط المستخدم.
+  function showChangePassword(force) {
+    S.mustChange = !!force; setAuthMode(true); renderUser();
+    el('app').innerHTML = '<form class="card login" id="pw-form"><h2>' + (force ? 'غيّر كلمة المرور للمتابعة' : 'تغيير كلمة المرور') + '</h2>' +
+      '<p class="save-state">' + (force ? 'دخلتَ بكلمة المرور المؤقتة. اختر كلمة مرور خاصة بك قبل استخدام الموقع.' : 'اختر كلمة مرور جديدة.') + '</p>' +
+      '<div class="alert" id="pw-err" hidden></div>' +
+      '<label class="field"><span>كلمة المرور الجديدة (8 أحرف على الأقل)</span><input id="pw1" type="password" autocomplete="new-password" required minlength="8" dir="ltr"></label>' +
+      '<label class="field"><span>أعد كتابة كلمة المرور</span><input id="pw2" type="password" autocomplete="new-password" required minlength="8" dir="ltr"></label>' +
+      '<button class="btn primary" type="submit" id="pw-btn">حفظ ومتابعة</button> ' + (force ? '' : '<button class="btn" type="button" id="pw-cancel">إلغاء</button> ') +
+      '<button class="btn" type="button" id="pw-out">تسجيل الخروج</button></form>';
+    el('pw1').focus();
+    el('pw-out').onclick = function () { S.sb.auth.signOut(); };
+    if (!force) el('pw-cancel').onclick = function () { start(); };
+    function bad(t) { var b = el('pw-err'); b.textContent = t; b.hidden = false; el('pw-btn').disabled = false; el('pw-btn').textContent = 'حفظ ومتابعة'; }
+    el('pw-form').onsubmit = function (e) {
+      e.preventDefault();
+      var p1 = el('pw1').value, p2 = el('pw2').value, uname = shownName(S.user.email);
+      if (p1.length < 8) return bad('كلمة المرور 8 أحرف على الأقل');
+      if (p1 !== p2) return bad('كلمتا المرور غير متطابقتين');
+      if (p1 === '123456' || p1 === uname || p1.split('').every(function (c) { return c === p1[0]; })) return bad('كلمة المرور ضعيفة: اختر كلمة لا يسهل تخمينها');
+      var btn = el('pw-btn'); btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; el('pw-err').hidden = true;
+      S.sb.auth.updateUser({ password: p1 }).then(function (r) {
+        if (r.error) return bad(/different from the old/i.test(r.error.message) ? 'يجب أن تختلف كلمة المرور الجديدة عن الحالية' : 'تعذّر تغيير كلمة المرور: ' + r.error.message);
+        return S.sb.rpc('password_changed').then(function (r2) {
+          if (r2.error) return bad('غُيّرت كلمة المرور لكن تعذّر حفظ ذلك: ' + r2.error.message);
+          S.mustChange = false; if (S.profile) S.profile.must_change_password = false; start();
+        });
+      }).catch(function () { bad('تعذّر الاتصال بالخادم'); });
+    };
+  }
   function showPending() {
     setAuthMode(true); renderUser();
     el('app').innerHTML = '<div class="card login"><h2>حسابك بانتظار التفعيل</h2><p>تم إنشاء الحساب، لكن الإدارة لم تحدّد صلاحياتك بعد. تواصل مع مدير النظام ثم أعد تحميل الصفحة.</p><button class="btn" id="logout-btn2">تسجيل الخروج</button></div>';
@@ -159,6 +190,7 @@ window.FG = (function () {
     S.sb.from('profiles').select('*').eq('id', S.user.id).single().then(function (r) {
       if (r.error) throw new Error(r.error.message);
       S.profile = r.data; S.role = r.data.role;
+      if (S.profile.must_change_password) return showChangePassword(true);
       if (S.role === 'pending') return showPending();
       return start();
     }).catch(function (e) { showLogin('تعذّر قراءة الحساب: ' + e.message); });

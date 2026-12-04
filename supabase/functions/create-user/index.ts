@@ -56,5 +56,9 @@ Deno.serve(async (req) => {
   });
   if (rErr) return json({ error: 'أُنشئ الحساب لكن تعذّر تحديد الدور: ' + rErr.message, id: created.user.id }, 500);
 
+  // كلمة المرور وضعها المدير: يُلزَم المستخدم بتغييرها عند أول دخول
+  const { error: pErr } = await caller.rpc('require_password_change', { target: created.user.id });
+  if (pErr) return json({ error: 'أُنشئ الحساب لكن تعذّر إلزامه بتغيير كلمة المرور: ' + pErr.message, id: created.user.id }, 500);
+
   return json({ id: created.user.id, email, role: newRole });
 });
