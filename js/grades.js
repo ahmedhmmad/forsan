@@ -168,6 +168,9 @@
   // ---------- كشف الصف ----------
   function renderSummary(box) {
     var items = termItems(sel.term), stu = roster(), sec = F.S.data.secById[sel.section], subjects = F.CFG.SUBJECTS;
+    // المواد التي فيها درجات في هذه الشعبة فقط (وإلا فكلها): لا أعمدة فارغة للفيزياء في الصف الأول مثلًا
+    var withData = subjects.filter(function (sub) { var b = store.scores[sel.section + '|' + sub] || {}; return items.some(function (it) { return b[it.id] && Object.keys(b[it.id]).length; }); });
+    if (withData.length) subjects = withData;
     if (!items.length) { box.innerHTML = '<div class="card empty">لم تُعدّ بنود الدرجات بعد.</div>'; return; }
     if (!stu.length) { box.innerHTML = '<div class="card empty">لا يوجد طلاب نشطون في هذه الشعبة</div>'; return; }
     var bks = subjects.map(function (sub) { return store.scores[sel.section + '|' + sub] || {}; });
