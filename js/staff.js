@@ -19,7 +19,7 @@
     if (q && Object.keys(q).length) st = { q: '', category: q.category || '', status: q.status || '', flag: q.flag || '' };
     function accountCell(p) {
       var a = accounts[p.id];
-      if (a) return '<td><span class="tag green" title="' + esc(a.email) + '">' + esc(F.ROLES[a.role] || a.role) + '</span> <small class="num">' + esc(F.shownName(a.email)) + '</small></td>';
+      if (a) return '<td><span class="tag green" title="' + esc(F.shownName(a.email)) + '">' + esc(F.ROLES[a.role] || a.role) + '</span> <small class="num">' + esc(F.shownName(a.email)) + '</small></td>';
       return '<td><button class="btn sm stf-acc" data-id="' + esc(p.id) + '">إنشاء حساب</button></td>';
     }
     function editCell(p) { return '<td><button class="btn sm stf-edit" data-id="' + esc(p.id) + '">تعديل</button></td>';
@@ -44,7 +44,7 @@
         '<label class="field"><span>الحالة</span><select id="s-status">' + opt('', 'الكل', st.status) + opt('نشط', 'نشط', st.status) + opt('غير نشط', 'غير نشط', st.status) + '</select></label>' +
         '<label class="field"><span>تنبيه بيانات</span><select id="s-flag">' + opt('', 'بدون', st.flag) + opt('nophone', 'بلا هاتف', st.flag) + '</select></label>' +
       '</div>' +
-      '<div class="table-wrap"><table class="t"><thead><tr><th>#</th><th>الاسم</th><th>الوظيفة</th><th>المادة / التخصص</th><th>الفئة</th><th>مربية صف</th><th>الهاتف</th><th>بداية العمل</th><th>الحالة</th>' + (canAdd ? '<th>الحساب</th><th></th>' : '') + '</tr></thead><tbody id="stf-body"></tbody></table></div>' +
+      '<div class="table-wrap"><table class="t"><thead><tr><th>#</th><th>الاسم</th><th>الوظيفة</th><th>المادة / التخصص</th><th>الفئة</th><th>مربية صف</th><th>الهاتف</th><th>بداية العمل</th><th>الحالة</th>' + (canAdd ? '<th>رقم الهوية</th><th></th>' : '') + '</tr></thead><tbody id="stf-body"></tbody></table></div>' +
       '<div class="pager"><span id="stf-count"></span></div>';
     var bind = function (id, key) { F.el(id).oninput = F.el(id).onchange = function (e) { st[key] = e.target.value; view(); }; };
     bind('s-q', 'q'); bind('s-status', 'status'); bind('s-flag', 'flag');

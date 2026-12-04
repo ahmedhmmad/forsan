@@ -18,7 +18,7 @@
           '<label class="field"><span>كلمة المرور (8 أحرف على الأقل)</span><input id="n-pass" type="text" minlength="8" required dir="ltr" autocomplete="off"></label>' +
           '<label class="field"><span>الدور</span><select id="n-role">' + roles.filter(function (r) { return r !== 'pending'; }).map(function (r) { return opt(r, F.ROLES[r], 'superadmin'); }).join('') + '</select></label></div>' +
           '<button class="btn primary" type="submit" id="n-save">إنشاء الحساب</button> <button class="btn" type="button" id="n-cancel">إلغاء</button> <span class="save-state" id="n-msg"></span></form>' : '') +
-        '<div class="table-wrap"><table class="t"><thead><tr><th>البريد</th><th>الاسم</th><th>الدور</th><th>سجل العامل</th><th></th></tr></thead><tbody>' +
+        '<div class="table-wrap"><table class="t"><thead><tr><th>رقم الهوية (اسم المستخدم)</th><th>الاسم</th><th>الدور</th><th>سجل العامل</th><th></th></tr></thead><tbody>' +
         profiles.map(function (p) {
           var mine = assigns.filter(function (a) { return a.user_id === p.id; });
           var row = '<tr data-id="' + p.id + '"><td class="num">' + esc(F.shownName(p.email)) + '</td><td><input class="cfg-in u-name" value="' + esc(p.full_name) + '" style="min-width:160px"></td>' +

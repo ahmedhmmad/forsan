@@ -118,7 +118,7 @@ window.FG = (function () {
   function renderUser() {
     var u = el('userbar'); if (!u) return;
     if (S.local) { u.innerHTML = '<span class="side-note">وضع محلي تجريبي: بلا تسجيل دخول، والدرجات تُحفظ في هذا المتصفح فقط.</span>'; return; }
-    var name = (S.profile && S.profile.full_name) || (S.user && S.user.email) || '';
+    var name = (S.profile && S.profile.full_name) || (S.user && shownName(S.user.email)) || '';
     u.innerHTML = '<div class="who"><b>' + esc(name) + '</b><small>' + esc(ROLES[S.role] || '') + '</small></div><button type="button" class="btn sm" id="logout-btn">تسجيل الخروج</button>';
     el('logout-btn').onclick = function () { S.sb.auth.signOut(); };
   }
