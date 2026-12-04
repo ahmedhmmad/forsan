@@ -23,6 +23,7 @@ function displayIdentifier(email = '') {
   return email.endsWith(usernameSuffix) ? email.slice(0, -usernameSuffix.length) : email;
 }
 const datasets = {
+  overview: { label: 'لوحة الإحصائيات' },
   students: {
     label: 'الطلاب', singular: 'طالب',
     fields: [
@@ -89,6 +90,7 @@ function field(form, key, label, maxLength, required = false) {
 }
 
 function allowed(resource, editing = false) {
+  if (resource === 'overview') return !editing && ['superadmin', 'manager'].includes(profile?.role);
   if (resource === 'admission_requests') {
     return !editing && ['superadmin', 'manager', 'registrar'].includes(profile?.role);
   }
@@ -149,6 +151,10 @@ function openSection(resource, selectedClass) {
   const section = add(records, 'section');
   section.className = 'period';
   add(section, 'h2', schema.label);
+  if (resource === 'overview') {
+    renderOverview(section);
+    return;
+  }
   if (resource === 'grades') {
     renderGrades(section, db, profile.role === 'superadmin');
     return;
@@ -460,6 +466,29 @@ function openSection(resource, selectedClass) {
     refresh();
   });
   refresh();
+}
+
+async function renderOverview(section) {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
+  const grid = add(section, 'div');
+  grid.className = 'home-grid live-statistics';
+  const metrics = [
+    ['الطلاب النشطون', 'students', () => db.from('students').select('id', { count: 'exact', head: true }).eq('active', true)],
+    ['العاملون النشطون', 'teachers', () => db.from('teachers').select('id', { count: 'exact', head: true }).eq('active', true)],
+    ['الصفوف والشعب', 'sections', () => db.from('class_sections').select('name', { count: 'exact', head: true })],
+    ['غياب الطلاب اليوم', 'attendance', () => db.from('student_attendance').select('id', { count: 'exact', head: true }).eq('attendance_date', today).eq('status', 'absent')],
+    ['طلبات التسجيل قيد المراجعة', 'admission_requests', () => db.from('admission_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending')],
+  ];
+  for (const [label, resource, fetchCount] of metrics) {
+    if (!allowed(resource)) continue;
+    const card = button(grid, label, () => openSection(resource));
+    card.className = 'home-card live-stat-card';
+    const value = add(card, 'strong', '…');
+    value.setAttribute('aria-live', 'polite');
+    Promise.resolve().then(fetchCount).then(({ count, error }) => {
+      value.textContent = error || count === null ? 'غير متاح' : count.toLocaleString('ar-EG');
+    }).catch(() => { value.textContent = 'غير متاح'; });
+  }
 }
 
 function showWorkerEditor(editor, worker, refresh) {

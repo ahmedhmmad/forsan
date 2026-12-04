@@ -616,3 +616,7 @@ button:disabled { cursor: default; }
   .signin-brand-panel { min-height: 13rem; gap: 1rem; }
   .signin-brand-copy img { width: 52px; height: 52px; }
 }
+
+.admin-home .live-statistics { margin-block: 1rem; }
+.admin-home .live-stat-card { font: inherit; text-align: start; cursor: pointer; }
+.admin-home .live-stat-card strong { display: block; margin-block-start: .55rem; }
