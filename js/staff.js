@@ -15,14 +15,14 @@
   function opt(v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; }
 
   F.register('staff', function (app, q) {
-    var d = F.S.data, canAdd = !F.S.local && F.S.role === 'superadmin', accounts = {};
+    var d = F.S.data, canAdd = !F.S.local && F.S.role === 'superadmin', accounts = {}, canView = !F.S.local && (F.S.role === 'superadmin' || F.S.role === 'manager');
     if (q && Object.keys(q).length) st = { q: '', category: q.category || '', status: q.status || '', flag: q.flag || '' };
     function accountCell(p) {
       var a = accounts[p.id];
       if (a) return '<td><span class="tag green" title="' + esc(F.shownName(a.email)) + '">' + esc(F.ROLES[a.role] || a.role) + '</span> <small class="num">' + esc(F.shownName(a.email)) + '</small></td>';
       return '<td><button class="btn sm stf-acc" data-id="' + esc(p.id) + '">إنشاء حساب</button></td>';
     }
-    function editCell(p) { return '<td><button class="btn sm stf-edit" data-id="' + esc(p.id) + '">تعديل</button></td>';
+    function editCell(p) { return '<td><button class="btn sm stf-edit" data-id="' + esc(p.id) + '">' + (canAdd ? 'تعديل' : 'عرض') + '</button></td>';
     }
     function view() {
       var rows = d.staff.filter(match);
@@ -30,8 +30,8 @@
         var sec = d.secById[p.homeroomSectionId];
         return '<tr><td class="n">' + n(i + 1) + '</td><td class="nm">' + esc(p.name) + '</td><td>' + esc(p.job || '—') + '</td><td>' + esc(p.subject || p.specialty || '—') + '</td>' +
           '<td><span class="tag ' + (p.category === 'معلمون' ? '' : 'gray') + '">' + esc(p.category) + '</span></td><td>' + (sec ? esc(sec.name) : '—') + '</td><td>' + F.phoneCell(p.phone) + '</td>' +
-          '<td class="num">' + esc(F.fmtDate(p.start) || '—') + '</td><td><span class="tag ' + (p.status === 'نشط' ? 'green' : 'gray') + '">' + esc(p.status) + '</span></td>' + (canAdd ? accountCell(p) + editCell(p) : '') + '</tr>';
-      }).join('') : '<tr><td colspan="' + (canAdd ? 11 : 9) + '" class="empty">لا يوجد عاملون مطابقون للبحث</td></tr>';
+          '<td class="num">' + esc(F.fmtDate(p.start) || '—') + '</td><td><span class="tag ' + (p.status === 'نشط' ? 'green' : 'gray') + '">' + esc(p.status) + '</span></td>' + (canAdd ? accountCell(p) : '') + (canView ? editCell(p) : '') + '</tr>';
+      }).join('') : '<tr><td colspan="' + (9 + (canAdd ? 1 : 0) + (canView ? 1 : 0)) + '" class="empty">لا يوجد عاملون مطابقون للبحث</td></tr>';
       F.el('stf-count').innerHTML = 'عرض ' + n(rows.length) + ' من ' + n(d.staff.length) + ' عاملًا';
       F.el('stf-chips').querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', String(st.category === c.dataset.cat)); });
     }
@@ -44,7 +44,7 @@
         '<label class="field"><span>الحالة</span><select id="s-status">' + opt('', 'الكل', st.status) + opt('نشط', 'نشط', st.status) + opt('غير نشط', 'غير نشط', st.status) + '</select></label>' +
         '<label class="field"><span>تنبيه بيانات</span><select id="s-flag">' + opt('', 'بدون', st.flag) + opt('nophone', 'بلا هاتف', st.flag) + '</select></label>' +
       '</div>' +
-      '<div class="table-wrap"><table class="t"><thead><tr><th>#</th><th>الاسم</th><th>الوظيفة</th><th>المادة / التخصص</th><th>الفئة</th><th>مربية صف</th><th>الهاتف</th><th>بداية العمل</th><th>الحالة</th>' + (canAdd ? '<th>رقم الهوية</th><th></th>' : '') + '</tr></thead><tbody id="stf-body"></tbody></table></div>' +
+      '<div class="table-wrap"><table class="t"><thead><tr><th>#</th><th>الاسم</th><th>الوظيفة</th><th>المادة / التخصص</th><th>الفئة</th><th>مربية صف</th><th>الهاتف</th><th>بداية العمل</th><th>الحالة</th>' + (canAdd ? '<th>رقم الهوية</th>' : '') + (canView ? '<th></th>' : '') + '</tr></thead><tbody id="stf-body"></tbody></table></div>' +
       '<div class="pager"><span id="stf-count"></span></div>';
     var bind = function (id, key) { F.el(id).oninput = F.el(id).onchange = function (e) { st[key] = e.target.value; view(); }; };
     bind('s-q', 'q'); bind('s-status', 'status'); bind('s-flag', 'flag');
@@ -107,31 +107,69 @@
         });
       };
     }
-    function openEditForm(p) {
-      function v(x) { return 'value="' + esc(x || '') + '"'; }
-      F.el('stf-form-box').innerHTML = '<form class="card" id="edit-form" style="margin-bottom:14px"><h3 style="margin-top:0">تعديل بيانات: ' + esc(p.name) + '</h3><div class="filters" style="margin:0 0 8px">' +
-        field('e-name', 'الاسم', 'required ' + v(p.name)) +
-        '<label class="field"><span>الفئة</span><select id="e-cat">' + CATS.map(function (c) { return opt(c, c, p.category); }).join('') + '</select></label>' +
-        field('e-job', 'الوظيفة', v(p.job)) + field('e-subject', 'المادة', v(p.subject)) + field('e-spec', 'التخصص', v(p.specialty)) + field('e-qual', 'المؤهل', v(p.qualification)) +
-        field('e-phone', 'الهاتف', 'dir="ltr" inputmode="tel" ' + v(p.phone)) + field('e-start', 'بداية العمل', 'type="date" dir="ltr" ' + v(p.start)) + field('e-end', 'نهاية العمل', 'type="date" dir="ltr" ' + v(p.end)) +
-        '<label class="field"><span>الحالة</span><select id="e-status">' + opt('نشط', 'نشط', p.status) + opt('غير نشط', 'غير نشط', p.status) + '</select></label></div>' +
-        '<button class="btn primary" type="submit" id="e-save">حفظ التعديل</button> <button class="btn" type="button" id="e-cancel">إلغاء</button> <span class="save-state" id="e-msg"></span></form>';
-      F.el('edit-form').scrollIntoView({ block: 'nearest' }); F.el('e-name').focus();
-      F.el('e-cancel').onclick = function () { F.el('stf-form-box').innerHTML = ''; };
-      F.el('edit-form').onsubmit = function (e) {
-        e.preventDefault();
-        var btn = F.el('e-save'), cat = F.el('e-cat').value;
-        var row = { name: F.el('e-name').value.trim(), category: cat, is_teacher: cat === 'معلمون', job: F.el('e-job').value.trim(), specialty: F.el('e-spec').value.trim(),
-          subject: F.el('e-subject').value.trim(), qualification: F.el('e-qual').value.trim(), phone: F.el('e-phone').value.trim(), status: F.el('e-status').value,
-          start_date: F.el('e-start').value || null, end_date: F.el('e-end').value || null };
-        btn.disabled = true; F.el('e-msg').textContent = 'جارٍ الحفظ…';
-        F.S.sb.from('staff').update(row).eq('id', p.id).select('id').then(function (r) {
-          if (r.error || !r.data || !r.data.length) { btn.disabled = false; F.el('e-msg').textContent = ''; return alert('تعذّر التنفيذ: ' + (r.error ? r.error.message : 'لم يُحفظ التعديل (صلاحية؟)')); }
-          p.name = row.name; p.category = row.category; p.isTeacher = row.is_teacher; p.job = row.job; p.specialty = row.specialty; p.subject = row.subject;
-          p.qualification = row.qualification; p.phone = row.phone; p.status = row.status; p.start = row.start_date || ''; p.end = row.end_date || '';
-          F.el('stf-form-box').innerHTML = ''; view();
+    // تعديل بيانات العامل (المدير العام) أو عرضها (المدير): بيانات staff + التفاصيل الشخصية staff_details
+    var DETAIL_KEYS = ['whatsapp', 'housing_rent', 'prev_work_gaza', 'prev_work_egypt', 'experience_years', 'prev_grades', 'talents', 'committee', 'marital_status', 'children_count', 'supports_family', 'health_condition', 'martyr_in_family', 'financial_status', 'feedback'];
+    function openStaffEditor(p) {
+      var sb = F.S.sb, ro = !canAdd;
+      Promise.all([sb.from('staff').select('*').eq('id', p.id).single(), sb.from('staff_details').select('*').eq('staff_id', p.id).maybeSingle()]).then(function (r) {
+        if (r[0].error) return alert('تعذّر تحميل بيانات العامل: ' + r[0].error.message);
+        if (r[1].error) return alert('تعذّر تحميل التفاصيل: ' + r[1].error.message);
+        var v = Object.assign({}, r[0].data, r[1].data || {});
+        var yn = [['', '—'], ['نعم', 'نعم'], ['لا', 'لا']];
+        F.openEditor({
+          title: ro ? 'بيانات العامل' : 'تعديل بيانات العامل', sub: p.name, readonly: ro, values: v,
+          groups: [
+            { title: 'البيانات الأساسية', fields: [
+              { k: 'name', label: 'الاسم رباعي', required: true, full: true },
+              { k: 'category', label: 'الفئة', type: 'select', options: CATS.map(function (c) { return [c, c]; }) },
+              { k: 'status', label: 'الحالة', type: 'select', options: [['نشط', 'نشط'], ['غير نشط', 'غير نشط']] },
+              { k: 'job', label: 'المسمى في مدرسة فرسان الغد' }, { k: 'subject', label: 'المادة' },
+              { k: 'qualification', label: 'المؤهل العلمي' }, { k: 'specialty', label: 'التخصص في الشهادة' },
+              { k: 'start_date', label: 'بداية العمل', type: 'date', dir: 'ltr' }, { k: 'end_date', label: 'نهاية العمل', type: 'date', dir: 'ltr' },
+            ] },
+            { title: 'الهوية والتواصل', fields: [
+              { k: 'national_id', label: 'رقم الهوية (اسم المستخدم)', dir: 'ltr', pattern: /^[0-9]{8,14}$/, patternMsg: 'رقم الهوية: أرقام فقط (من 8 إلى 14 رقمًا)' },
+              { k: 'birth_date', label: 'تاريخ الميلاد', type: 'date', dir: 'ltr' },
+              { k: 'phone', label: 'جوال اتصال', dir: 'ltr' }, { k: 'whatsapp', label: 'واتساب يبدأ ب00', dir: 'ltr' },
+              { k: 'address', label: 'العنوان بالتفصيل', full: true },
+            ] },
+            { title: 'الخبرة والاهتمامات', fields: [
+              { k: 'prev_work_gaza', label: 'العمل السابق في غزة', type: 'textarea', full: true },
+              { k: 'prev_work_egypt', label: 'العمل السابق في مصر', type: 'textarea', full: true },
+              { k: 'experience_years', label: 'عدد سنوات الخبرة', type: 'number' }, { k: 'prev_grades', label: 'الصفوف التي درستها قبل ذلك؟' },
+              { k: 'talents', label: 'الجوانب التي تبدع فيها إلى جانب التدريس', type: 'textarea', full: true },
+              { k: 'committee', label: 'اللجنة التي ترغب في الانضمام إليها في المدرسة', full: true },
+            ] },
+            { title: 'الحالة الاجتماعية والمعيشية', fields: [
+              { k: 'housing_rent', label: 'ايجار السكن' }, { k: 'marital_status', label: 'الحالة الاجتماعية' },
+              { k: 'children_count', label: 'عدد الأولاد في مصر', type: 'number' },
+              { k: 'supports_family', label: 'هل أنت معيل لأسرتك في مصر؟' },
+              { k: 'health_condition', label: 'هل تعاني من مرض معين أو أحد أفراد أسرتك؟', type: 'textarea', full: true },
+              { k: 'martyr_in_family', label: 'هل عندك شهيد من الدرجة الأولى (أب-أم-إخوة-أبناء)؟', full: true },
+              { k: 'financial_status', label: 'الوضع المادي الحالي في مصر', type: 'textarea', full: true },
+            ] },
+            { title: 'الملاحظات', fields: [
+              { k: 'feedback', label: 'رأيك في وضع المدرسة وهل عندك ملاحظات أو مقترحات تودّ إيصالها للإدارة؟', type: 'textarea', full: true },
+            ] },
+          ],
+          onSave: function (x) {
+            var base = { name: x.name, category: x.category, is_teacher: x.category === 'معلمون', status: x.status, job: x.job, subject: x.subject, qualification: x.qualification, specialty: x.specialty,
+              start_date: x.start_date, end_date: x.end_date, national_id: x.national_id, birth_date: x.birth_date, phone: x.phone, address: x.address };
+            var det = { staff_id: p.id }; DETAIL_KEYS.forEach(function (k) { det[k] = x[k]; });
+            function msg(e) { return /staff_national_id_uq|duplicate key/i.test(e.message) ? 'رقم الهوية مسجّل لعامل آخر' : e.message; }
+            return sb.from('staff').update(base).eq('id', p.id).select('id').then(function (u) {
+              if (u.error) return { error: msg(u.error) };
+              if (!u.data || !u.data.length) return { error: 'لم يُحفظ التعديل (لا تملك الصلاحية؟)' };
+              return sb.from('staff_details').upsert(det, { onConflict: 'staff_id' }).select('staff_id').then(function (w) {
+                if (w.error) return { error: 'حُفظت البيانات الأساسية لكن تعذّر حفظ التفاصيل: ' + w.error.message };
+                p.name = base.name; p.category = base.category; p.isTeacher = base.is_teacher; p.status = base.status; p.job = base.job; p.subject = base.subject;
+                p.qualification = base.qualification; p.specialty = base.specialty; p.start = base.start_date || ''; p.end = base.end_date || ''; p.phone = base.phone;
+                view();
+              });
+            });
+          },
         });
-      };
+      });
     }
     function openAccountForm(p) {
       F.el('stf-form-box').innerHTML = '<form class="card" id="acc-form" style="margin-bottom:14px"><h3 style="margin-top:0">إنشاء حساب دخول: ' + esc(p.name) + '</h3><div class="filters" style="margin:0 0 8px">' +
@@ -154,13 +192,18 @@
       F.el('stf-body').onclick = function (e) {
         var b = e.target.closest('.stf-acc, .stf-edit'); if (!b) return;
         var p = d.staffById[b.dataset.id]; if (!p) return;
-        if (b.classList.contains('stf-edit')) openEditForm(p); else openAccountForm(p);
+        if (b.classList.contains('stf-edit')) openStaffEditor(p); else openAccountForm(p);
       };
       F.S.sb.from('profiles').select('email,role,staff_id').not('staff_id', 'is', null).then(function (r) {
         if (r.error) return;   // تعذّر معرفة الحسابات القائمة: ستظهر أزرار «إنشاء حساب» لكل العاملين
         r.data.forEach(function (x) { accounts[x.staff_id] = x; });
         view();
       });
+    } else if (canView) {
+      F.el('stf-body').onclick = function (e) {
+        var b = e.target.closest('.stf-edit'); if (!b) return;
+        var p = d.staffById[b.dataset.id]; if (p) openStaffEditor(p);
+      };
     }
     view();
   });

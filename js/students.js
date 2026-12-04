@@ -27,12 +27,44 @@
       '<div><span>المرحلة</span><b>' + esc(s.stage || '—') + '</b></div><div><span>الشعبة</span><b>' + esc(s.section || '—') + (s.sectionInferred ? ' <span class="tag amber">مستنتجة</span>' : '') + '</b></div>' +
       '<div><span>الجنس</span><b>' + esc(s.gender || '—') + '</b></div><div><span>الحالة</span><b><span class="tag ' + (s.status === 'نشط' ? 'green' : 'gray') + '">' + esc(s.status) + '</span></b></div>' +
       '<div class="full"><span>هاتف ولي الأمر</span><b>' + F.phoneCell(s.phone) + '</b></div>' +
-      '<div class="full"><span>مربية الصف</span><b>' + esc(sec ? (hr ? hr.name : sec.homeroom) : '—') + '</b></div></div>';
+      '<div class="full"><span>مربية الصف</span><b>' + esc(sec ? (hr ? hr.name : sec.homeroom) : '—') + '</b></div>' +
+      (!F.S.local && F.S.role === 'superadmin' ? '<div class="full"><button class="btn primary" id="stu-edit">تعديل بيانات الطالب</button></div>' : '') + '</div>';
     document.body.appendChild(dlg);
     dlg.querySelector('.dlg-x').onclick = function () { dlg.close(); };
     dlg.addEventListener('close', function () { dlg.remove(); });
     dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    var eb = dlg.querySelector('#stu-edit');
+    if (eb) eb.onclick = function () { dlg.close(); editStudent(s); };
     dlg.showModal();
+  }
+
+  var refresh = function () {};
+  function editStudent(s) {
+    var d = F.S.data;
+    F.openEditor({
+      title: 'تعديل بيانات الطالب', sub: s.name,
+      values: { name: s.name, gender: s.gender, phone: s.phone, status: s.status, section_id: s.sectionId || '' },
+      groups: [{ fields: [
+        { k: 'name', label: 'اسم الطالب', required: true, full: true },
+        { k: 'section_id', label: 'الشعبة', type: 'select', options: [['', '— بلا شعبة —']].concat(d.sections.map(function (x) { return [x.id, x.name]; })) },
+        { k: 'status', label: 'الحالة', type: 'select', options: [['نشط', 'نشط'], ['غير نشط', 'غير نشط']] },
+        { k: 'gender', label: 'الجنس', type: 'select', options: [['', '— غير محدد —'], ['ذكر', 'ذكر'], ['أنثى', 'أنثى']] },
+        { k: 'phone', label: 'هاتف ولي الأمر', dir: 'ltr' },
+      ] }],
+      onSave: function (v) {
+        var row = { name: v.name, gender: v.gender, phone: v.phone, status: v.status, section_id: v.section_id || null };
+        if ((v.section_id || '') !== (s.sectionId || '')) row.section_inferred = false;   // الشعبة صارت مؤكدة يدويًا
+        return F.S.sb.from('students').update(row).eq('id', s.id).select('id').then(function (r) {
+          if (r.error) return { error: r.error.message };
+          if (!r.data || !r.data.length) return { error: 'لم يُحفظ التعديل (لا تملك الصلاحية؟)' };
+          var sec = d.secById[row.section_id];
+          s.name = row.name; s.gender = row.gender; s.phone = row.phone; s.status = row.status; s.sectionId = row.section_id;
+          s.section = sec ? sec.name : ''; s.stage = sec ? sec.stage : '';
+          if ('section_inferred' in row) s.sectionInferred = false;
+          refresh();
+        });
+      },
+    });
   }
 
   F.register('students', function (app, q) {
@@ -53,6 +85,7 @@
       F.el('stu-body').querySelectorAll('tr[data-id]').forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest('a')) return; detail(d.students.find(function (s) { return s.id === tr.dataset.id; })); }; });
       view.rows = rows;
     }
+    refresh = view;
     var stages = F.CFG.STAGES;
     app.innerHTML = '<div class="page-head"><div><h2>الطلاب</h2><p>سجل طلاب المركز وبيانات التواصل مع أولياء الأمور</p></div><div class="actions"><button class="btn" id="stu-xlsx">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير Excel</button><button class="btn" id="stu-pdf">' + F.svg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', 18) + 'تصدير PDF</button></div></div>' +
       '<div class="alert" style="margin-bottom:14px"><span>هذا سجل الطلاب المسجّلين فعليًا (' + n(d.students.length) + ')، وهو يختلف عن الأعداد المعتمدة في ملف الصفوف (' + n(d.sections.reduce(function (a, x) { return a + x.planned.total; }, 0)) + '). مطابقة السجل ستكون في شاشة مخصّصة لاحقًا.</span></div>' +

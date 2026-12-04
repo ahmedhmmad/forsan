@@ -273,3 +273,17 @@ body.auth-mode #side, body.auth-mode #side-scrim, body.auth-mode .menu-btn, body
 table.t select, table.t input.cfg-in { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
 table.t input.cfg-in:disabled { background: #F4F8FB; color: var(--ink); }
 .save-state.bad { color: var(--red); font-weight: 600; }
+
+/* ===== نافذة التحرير (js/editor.js) ===== */
+dialog.ed-dlg { width: min(880px, 96vw); max-height: 92vh; }
+.ed-form { display: flex; flex-direction: column; max-height: 92vh; }
+.ed-body { overflow-y: auto; padding: 18px 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+.ed-body .full { grid-column: 1 / -1; }
+.ed-group { margin: 6px 0 0; padding-bottom: 6px; border-bottom: 2px solid var(--sky-soft); font-size: 15px; color: var(--sky-deep); }
+.ed-f span { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+.ed-f input, .ed-f select, .ed-f textarea { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; }
+.ed-f textarea { resize: vertical; min-height: 72px; }
+.ed-f input:disabled, .ed-f select:disabled, .ed-f textarea:disabled { background: #F6FAFD; color: var(--ink); opacity: 1; }
+.ed-foot { padding: 14px 22px 18px; display: flex; gap: 10px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) { .ed-body { grid-template-columns: 1fr; } }
+[hidden] { display: none !important; }
