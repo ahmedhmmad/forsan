@@ -735,7 +735,7 @@ button:disabled { cursor: default; }
 .worker-shell #sections { display: flex; flex-direction: column; gap: 5px; }
 .worker-shell #sections button { min-height: 44px; display: flex; align-items: center; gap: 13px; padding: 7px 14px; text-align: start; border: 0; border-radius: 12px; background: transparent; color: #e8edf8; font: inherit; cursor: pointer; }
 .worker-shell #sections button:hover { background: rgba(255,255,255,.1); }
-.worker-shell #sections button[aria-current] { color: var(--primary-dark); background: var(--gold); font-weight: 700; }
+.worker-shell #sections button[aria-current] { color: var(--primary-dark); background: var(--gold); font-weight: 700; box-shadow: none; }
 .tw-nav-label { color: var(--gold); margin: 0 14px 8px; font-size: .82rem; }
 .tw-user { margin: auto 0 0; padding: 14px; background: rgba(0,0,0,.16); border-radius: 12px; }
 .tw-user summary { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; }
