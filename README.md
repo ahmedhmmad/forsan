@@ -10,6 +10,7 @@ npm install        # مرة واحدة (مكتبة قراءة إكسل للسك�
 npm run data       # يقرأ ملفات files/ وينتج data/school.json
 npm run serve      # ثم افتح http://127.0.0.1:5173/
 ```
+- تسجيل الدخول والصلاحيات: انظر [docs/SETUP.md](docs/SETUP.md) (Supabase). بلا إعداد يعمل الموقع محليًا بلا دخول.
 - `data/` و`files/` خارج git لأنهما يحويان بيانات حقيقية (أرقام هواتف).
 - بيانات الدرجات تُحفظ مؤقتًا في `localStorage` للمتصفح؛ دالتا `loadStore/saveStore` في `js/grades.js` ودالة `loadData` في `js/core.js` هما نقطتا الاستبدال عند الربط بـ Supabase.
 - تغيير الهوية: متغيرات `:root` في `style.css`. العام الدراسي والفصول والمواد وبنود الدرجات الافتراضية في `config.js`.

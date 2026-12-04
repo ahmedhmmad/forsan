@@ -2,8 +2,18 @@
 (function () {
   var F = FG, esc = F.esc, n = F.n;
 
-  function kpi(cls, icon, val, lbl, sub) {
-    return '<div class="card kpi ' + cls + '"><div class="ic">' + F.svg(icon, 26) + '</div><div><div class="val">' + n(val) + '</div><div class="lbl">' + lbl + '</div>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div></div>';
+  function kpi(cls, icon, val, lbl, sub, id) {
+    return '<div class="card kpi ' + cls + '"><div class="ic">' + F.svg(icon, 26) + '</div><div><div class="val"' + (id ? ' id="' + id + '-v"' : '') + '>' + n(val) + '</div><div class="lbl">' + lbl + '</div>' + (sub ? '<div class="sub"' + (id ? ' id="' + id + '-s"' : '') + '>' + sub + '</div>' : '') + '</div></div>';
+  }
+  // الصفحة الرئيسية للمعلم: شعبه ومواده المكلّف بها فقط
+  function teacherHome(app) {
+    var d = F.S.data, mine = F.S.assign.slice().sort(function (a, b) { return (d.secById[a.section_id] || { order: 0 }).order - (d.secById[b.section_id] || { order: 0 }).order; });
+    var name = (F.S.profile && F.S.profile.full_name) || '';
+    app.innerHTML = '<div class="page-head"><div><h2>مرحبًا ' + esc(name) + '</h2><p>الشعب والمواد المكلّف بها للعام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
+      (mine.length ? '<div class="grid kpis">' + mine.map(function (m) {
+        var sec = d.secById[m.section_id], cnt = d.students.filter(function (s) { return s.sectionId === m.section_id && s.status === 'نشط'; }).length;
+        return '<a class="card kpi" style="text-decoration:none" href="#/grades?section=' + esc(m.section_id) + '&subject=' + encodeURIComponent(m.subject) + '"><div class="ic">' + F.svg(F.ICONS.grades, 26) + '</div><div><div class="lbl" style="font-size:17px;color:var(--head);font-weight:700">' + esc(sec ? sec.name : m.section_id) + '</div><div class="lbl">' + esc(m.subject) + '</div><div class="sub">' + n(cnt) + ' طالبًا — رصد الدرجات</div></div></a>';
+      }).join('') + '</div>' : '<div class="card empty">لم تُكلَّف بأي شعبة أو مادة بعد. تواصل مع الإدارة.</div>');
   }
   function bars(rows) {
     var max = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([1]));
@@ -23,6 +33,7 @@
   }
 
   F.register('home', function (app) {
+    if (F.S.role === 'teacher') return teacherHome(app);
     var d = F.S.data, st = d.students.filter(function (s) { return s.status === 'نشط'; });
     var staffActive = d.staff.filter(function (p) { return p.status === 'نشط'; });
     var teachers = staffActive.filter(function (p) { return p.isTeacher; });
@@ -55,7 +66,7 @@
     ].filter(function (a) { return a[0] > 0; });
 
     var diffTotal = st.length - plannedTotal;
-    var gradeCount = FG.gradesSummary ? FG.gradesSummary() : { items: 0, scores: 0 };
+    var showGrades = F.can('grades');
 
     app.innerHTML =
       '<div class="page-head"><div><h2>نظرة عامة</h2><p>إحصاءات المركز للعام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
@@ -63,7 +74,7 @@
         kpi('', F.ICONS.students, official, 'طالب وطالبة', n(sum(d.sections, function (s) { return s.planned.male; })) + ' ذكور · ' + n(female) + ' إناث') +
         kpi('navy', F.ICONS.sections, d.sections.length, 'شعبة دراسية', 'من KG حتى التوجيهي') +
         kpi('green', F.ICONS.teacher, staffActive.length, 'عاملًا في المركز', 'منهم ' + n(teachers.length) + ' معلمًا ومعلمة') +
-        kpi('amber', F.ICONS.grades, gradeCount.items, 'بند في إعداد الدرجات', n(gradeCount.scores) + ' درجة مرصودة') +
+        (showGrades ? kpi('amber', F.ICONS.grades, 0, 'بند في إعداد الدرجات', '…', 'kg') : '') +
       '</div>' +
       '<div class="grid cols-2">' +
         '<div class="card"><h3>الطلاب حسب الجنس</h3>' + donut([{ l: 'ذكور', v: male, c: '#0B5F9B' }, { l: 'إناث', v: female, c: '#F0A04B' }]) + '</div>' +
@@ -85,6 +96,7 @@
             '<td>' + (df === 0 ? '<span class="tag green">مطابق</span>' : '<span class="' + (df > 0 ? 'diff-up' : 'diff-dn') + ' num">' + (df > 0 ? '+' : '−') + Math.abs(df) + '</span>') + '</td></tr>';
         }).join('') +
         '</tbody><tfoot><tr><td colspan="3" class="nm">الإجمالي</td><td>' + n(plannedTotal) + '</td><td>' + n(st.length) + '</td><td><span class="' + (diffTotal >= 0 ? 'diff-up' : 'diff-dn') + ' num">' + (diffTotal >= 0 ? '+' : '−') + Math.abs(diffTotal) + '</span></td></tr></tfoot></table></div></div>';
+    if (showGrades && F.gradesCounts) F.gradesCounts().then(function (c) { F.el('kg-v').innerHTML = n(c.items); F.el('kg-s').innerHTML = n(c.scores) + ' درجة مرصودة'; }).catch(function () { F.el('kg-s').textContent = ''; });
     app.querySelectorAll('tr[data-sec]').forEach(function (tr) { tr.onclick = function () { F.go('students', { section: tr.dataset.sec }); }; });
   });
 })();

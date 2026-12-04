@@ -7,13 +7,24 @@ window.FG = (function () {
     ['students', 'الطلاب', '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v6"/>'],
     ['staff', 'العاملون', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.8 0 4.6 1.8 4.6 4.5"/>'],
     ['grades', 'الدرجات', '<path d="M5 3h11l4 4v14H5z"/><path d="M15 3v5h5"/><path d="M8.5 13l2 2 4-4.5"/><path d="M8.5 18h7"/>'],
+    ['users', 'المستخدمون', '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/>'],
   ];
+  var ROLES = { superadmin: 'مدير عام', manager: 'مدير', registrar: 'سكرتارية', teacher: 'معلم', pending: 'بانتظار التفعيل' };
+  // الشاشات المتاحة لكل دور. هذا للعرض فقط؛ الحماية الفعلية سياسات RLS في supabase/*.sql
+  var ACCESS = {
+    home: ['superadmin', 'manager', 'registrar', 'teacher'],
+    students: ['superadmin', 'manager', 'registrar'],
+    staff: ['superadmin', 'manager', 'registrar'],
+    grades: ['superadmin', 'manager', 'teacher'],
+    users: ['superadmin'],
+  };
   var ICONS = {
     students: NAV[1][2], staff: NAV[2][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
     teacher: '<path d="M3 4h18v12H3z"/><path d="M8 20h8M12 16v4"/><circle cx="9" cy="9" r="1.6"/><path d="M13 8.5h5M13 12h4"/>',
     grades: NAV[3][2],
   };
-  var S = { data: null, pages: {}, current: null };
+  var S = { data: null, pages: {}, current: null, sb: null, user: null, role: null, profile: null, assign: [], local: false };
+  function can(page) { return !!S.role && (ACCESS[page] || []).indexOf(S.role) > -1; }
 
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(v) { return '<span class="num">' + Number(v).toLocaleString('en-US') + '</span>'; }
@@ -39,18 +50,39 @@ window.FG = (function () {
   }
 
   // ----- تحميل البيانات -----
-  // نقطة الاستبدال: عند اعتماد Supabase تُستبدل هذه الدالة بقراءة الجداول مع الإبقاء على نفس شكل الكائن.
+  // محلي: ملف data/school.json (بلا تسجيل دخول). سحابي: جداول Supabase، والمعلم لا يصله إلا طلاب شعبه (بلا هواتف).
+  function finish(d) {
+    var secById = {}, staffById = {};
+    d.sections.forEach(function (x) { secById[x.id] = x; });
+    d.staff.forEach(function (p) { staffById[p.id] = p; });
+    d.students.forEach(function (st) { var x = secById[st.sectionId]; st.section = x ? x.name : ''; st.stage = x ? x.stage : ''; });
+    d.secById = secById; d.staffById = staffById; d.center = CFG.CENTER;
+    S.data = d; return d;
+  }
+  function rows(r) { if (r.error) throw new Error(r.error.message); return r.data || []; }
   function loadData() {
-    return fetch(CFG.DATA_URL + '?v=' + window.APP_BUILD).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (d) {
-      var secById = {}, staffById = {};
-      d.sections.forEach(function (s) { secById[s.id] = s; });
-      d.staff.forEach(function (p) { staffById[p.id] = p; });
-      d.students.forEach(function (st) { var s = secById[st.sectionId]; st.section = s ? s.name : ''; st.stage = s ? s.stage : ''; });
-      d.secById = secById; d.staffById = staffById;
-      S.data = d; return d;
+    if (S.local) {
+      return fetch(CFG.DATA_URL + '?v=' + window.APP_BUILD).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(finish);
+    }
+    var q = S.sb, teacher = S.role === 'teacher';
+    return Promise.all([
+      q.from('sections').select('*').order('sort'),
+      teacher ? q.rpc('my_students') : q.from('students').select('*').order('name').range(0, 4999),
+      teacher ? Promise.resolve({ data: [] }) : q.from('staff').select('*').order('name').range(0, 999),
+      teacher ? q.from('teacher_classes').select('section_id,subject').eq('user_id', S.user.id) : Promise.resolve({ data: [] }),
+    ]).then(function (r) {
+      S.assign = rows(r[3]);
+      return finish({
+        sections: rows(r[0]).map(function (x) {
+          return { id: x.id, order: x.sort, name: x.name, level: x.level, stage: x.stage, gender: x.gender, track: x.track, homeroom: x.homeroom, homeroomStaffId: x.homeroom_staff_id,
+            planned: { total: x.planned_total, male: x.planned_male, female: x.planned_female } };
+        }),
+        students: rows(r[1]).map(function (x) { return { id: x.id, name: x.name, gender: x.gender || '', phone: x.phone || '', status: x.status, sectionId: x.section_id, sectionInferred: !!x.section_inferred }; }),
+        staff: rows(r[2]).map(function (x) {
+          return { id: x.id, name: x.name, category: x.category, isTeacher: x.is_teacher, job: x.job, specialty: x.specialty, subject: x.subject, qualification: x.qualification,
+            phone: x.phone, status: x.status, start: x.start_date || '', end: x.end_date || '', homeroomSectionId: x.homeroom_section_id };
+        }),
+      });
     });
   }
 
@@ -65,36 +97,85 @@ window.FG = (function () {
     location.hash = '#/' + page + qs;
   }
   function renderNav(cur) {
-    el('nav').innerHTML = NAV.map(function (x) {
+    el('nav').innerHTML = NAV.filter(function (x) { return can(x[0]); }).map(function (x) {
       return '<a href="#/' + x[0] + '"' + (x[0] === cur ? ' aria-current="page"' : '') + '>' + svg(x[2], 22) + '<span>' + x[1] + '</span></a>';
     }).join('');
   }
   function route() {
+    if (!S.role || S.role === 'pending') return;   // قبل الدخول تتولى الشاشة showLogin/showPending
     var r = parseHash(), page = S.pages[r.page] ? r.page : 'home';
     S.current = page; renderNav(page); document.body.classList.remove('nav-open');
-    var app = el('app');
+    var app = el('app'); app.onclick = null;
     if (!S.data) { app.innerHTML = '<div class="loading">جارٍ تحميل البيانات…</div>'; return; }
+    if (!can(page)) { app.innerHTML = '<div class="card empty"><h3>لا تملك صلاحية لهذه الشاشة</h3><p><a href="#/home">العودة إلى الرئيسية</a></p></div>'; return; }
     try { S.pages[page](app, r.q); window.scrollTo(0, 0); }
     catch (e) { app.innerHTML = '<div class="card empty">تعذّر عرض الشاشة: ' + esc(e.message) + '</div>'; if (window.console) console.error(e); }
   }
   function register(name, fn) { S.pages[name] = fn; }
 
-  function boot() {
-    var now = new Date();
-    el('side-year').textContent = CFG.SCHOOL_YEAR; el('mast-year').textContent = CFG.SCHOOL_YEAR;
-    el('mast-date').textContent = now.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    el('menu-btn').onclick = function () { document.body.classList.toggle('nav-open'); };
-    el('side-scrim').onclick = function () { document.body.classList.remove('nav-open'); };
-    window.addEventListener('hashchange', route);
-    route();
-    loadData().then(function (d) {
-      var c = d.center;
-      el('mast-sub').innerHTML = [c.place, 'الفترة ' + c.shift, c.days].map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('');
-      route();
-    }).catch(function (e) {
-      el('app').innerHTML = '<div class="card empty"><h3>تعذّر تحميل البيانات</h3><p>شغّل <b class="num">npm run data</b> لإنشاء ملف البيانات ثم أعد المحاولة، وتأكد أنك تفتح الموقع عبر الخادم المحلي <b class="num">npm run serve</b>.</p><p class="num">' + esc(e.message) + '</p></div>';
+  // ----- الدخول -----
+  function setAuthMode(on) { document.body.classList.toggle('auth-mode', on); }
+  function renderUser() {
+    var u = el('userbar'); if (!u) return;
+    if (S.local) { u.innerHTML = '<span class="side-note">وضع محلي تجريبي: بلا تسجيل دخول، والدرجات تُحفظ في هذا المتصفح فقط.</span>'; return; }
+    var name = (S.profile && S.profile.full_name) || (S.user && S.user.email) || '';
+    u.innerHTML = '<div class="who"><b>' + esc(name) + '</b><small>' + esc(ROLES[S.role] || '') + '</small></div><button type="button" class="btn sm" id="logout-btn">تسجيل الخروج</button>';
+    el('logout-btn').onclick = function () { S.sb.auth.signOut(); };
+  }
+  function resetSession() { S.user = S.profile = S.role = S.data = null; S.assign = []; el('userbar').innerHTML = ''; }
+  function showLogin(msg) {
+    resetSession(); setAuthMode(true);
+    el('app').innerHTML = '<form class="card login" id="login-form"><h2>تسجيل الدخول</h2><p class="save-state">أدخل بيانات حسابك في لوحة إدارة المركز.</p>' +
+      (msg ? '<div class="alert">' + esc(msg) + '</div>' : '') +
+      '<label class="field"><span>البريد الإلكتروني</span><input id="lg-email" type="email" autocomplete="username" required dir="ltr"></label>' +
+      '<label class="field"><span>كلمة المرور</span><input id="lg-pass" type="password" autocomplete="current-password" required dir="ltr"></label>' +
+      '<button class="btn primary" type="submit" id="lg-btn">دخول</button></form>';
+    el('login-form').onsubmit = function (e) {
+      e.preventDefault();
+      var btn = el('lg-btn'); btn.disabled = true; btn.textContent = 'جارٍ الدخول…';
+      S.sb.auth.signInWithPassword({ email: el('lg-email').value.trim(), password: el('lg-pass').value }).then(function (r) {
+        if (r.error || !r.data.session) { showLogin('البريد أو كلمة المرور غير صحيحة'); return; }
+        afterLogin(r.data.session);
+      }).catch(function () { showLogin('تعذّر الاتصال بالخادم'); });
+    };
+  }
+  function showPending() {
+    setAuthMode(true); renderUser();
+    el('app').innerHTML = '<div class="card login"><h2>حسابك بانتظار التفعيل</h2><p>تم إنشاء الحساب، لكن الإدارة لم تحدّد صلاحياتك بعد. تواصل مع مدير النظام ثم أعد تحميل الصفحة.</p><button class="btn" id="logout-btn2">تسجيل الخروج</button></div>';
+    el('logout-btn2').onclick = function () { S.sb.auth.signOut(); };
+  }
+  function afterLogin(session) {
+    S.user = session.user; setAuthMode(true);
+    el('app').innerHTML = '<div class="loading">جارٍ التحقق من الحساب…</div>';
+    S.sb.from('profiles').select('*').eq('id', S.user.id).single().then(function (r) {
+      if (r.error) throw new Error(r.error.message);
+      S.profile = r.data; S.role = r.data.role;
+      if (S.role === 'pending') return showPending();
+      return start();
+    }).catch(function (e) { showLogin('تعذّر قراءة الحساب: ' + e.message); });
+  }
+  function start() {
+    setAuthMode(false); renderUser(); renderNav(parseHash().page);
+    el('app').innerHTML = '<div class="loading">جارٍ تحميل البيانات…</div>';
+    return loadData().then(function () { route(); }).catch(function (e) {
+      el('app').innerHTML = '<div class="card empty"><h3>تعذّر تحميل البيانات</h3><p>' + (S.local ? 'شغّل <b class="num">npm run data</b> لإنشاء ملف البيانات، وافتح الموقع عبر <b class="num">npm run serve</b>.' : 'تأكد من تشغيل ملفات SQL واستيراد البيانات (docs/SETUP.md).') + '</p><p class="num">' + esc(e.message) + '</p></div>';
     });
   }
 
-  return { CFG: CFG, S: S, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
+  function boot() {
+    var now = new Date(), c = CFG.CENTER;
+    el('side-year').textContent = CFG.SCHOOL_YEAR; el('mast-year').textContent = CFG.SCHOOL_YEAR;
+    el('mast-date').textContent = now.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    el('mast-sub').innerHTML = [c.place, 'الفترة ' + c.shift, c.days].map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('');
+    el('menu-btn').onclick = function () { document.body.classList.toggle('nav-open'); };
+    el('side-scrim').onclick = function () { document.body.classList.remove('nav-open'); };
+    window.addEventListener('hashchange', route);
+    if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY) { S.local = true; S.role = 'superadmin'; return start(); }
+    if (!window.supabase) { el('app').innerHTML = '<div class="card empty">تعذّر تحميل مكتبة Supabase (تحقق من الاتصال بالإنترنت).</div>'; return; }
+    S.sb = FG.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+    S.sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') showLogin(); });
+    S.sb.auth.getSession().then(function (r) { if (r.data.session) afterLogin(r.data.session); else showLogin(); });
+  }
+
+  return { CFG: CFG, S: S, can: can, ROLES: ROLES, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
 })();

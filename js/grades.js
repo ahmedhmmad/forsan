@@ -1,21 +1,71 @@
 // شاشة الدرجات: رصد الدرجات، كشف الصف، وإعداد الدرجات (بنود كل فصل ودرجتها) على نمط موقع الركيزة.
 // بنود الدرجات تُعدّ مرة لكل فصل دراسي وتنطبق على كل الشعب والمواد؛ والمعلم/الإدارة يرصد الدرجة لكل طالب في كل مادة.
-// التخزين في هذه المرحلة محلي (localStorage). عند الربط بـ Supabase تُستبدل دوال loadStore/saveStore فقط.
+// التخزين: محلي (localStorage) عند عدم ضبط Supabase، وإلا جداول grade_items و grades بصلاحيات RLS.
 (function () {
   var F = FG, esc = F.esc, n = F.n, KEY = 'fursan.grades.v2';
   var sel = { section: '', term: '', subject: '', tab: 'entry' };
-  var timer = null;
 
-  // store = { v:2, items:[{id,term,name,max,sort}], scores:{ 'sectionId|subject': { itemId: { studentId: number } } } }
-  function loadStore() { try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.items) return s; } catch (e) { /* تالف: نبدأ من جديد */ } return { v: 2, items: [], scores: {} }; }
-  var store = loadStore();
-  function saveStore() {
-    localStorage.setItem(KEY, JSON.stringify(store));
-    var s = F.el('save-state'); if (s) { s.textContent = 'تم الحفظ'; s.className = 'save-state ok'; }
+  // store (في الذاكرة) = { items:[{id,term,name,max,sort}], scores:{ 'sectionId|subject': { itemId: { studentId: number } } } }
+  // محلي: يُحفظ في localStorage. سحابي (Supabase): الجداول grade_items و grades، والصلاحيات تفرضها RLS (supabase/03_grades.sql).
+  function cloud() { return !!F.S.sb; }
+  function loadLocal() { try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.items) return s; } catch (e) { /* تالف: نبدأ من جديد */ } return { v: 2, items: [], scores: {} }; }
+  var store = null, itemsReady = null, loadedSections = {}, pending = {}, flushing = false;
+  function role() { return F.S.role; }
+  function canWrite() { return role() === 'superadmin' || role() === 'teacher'; }
+  function canConfig() { return role() === 'superadmin'; }
+  function status(msg, cls) { var s = F.el('save-state'); if (s) { s.textContent = msg; s.className = 'save-state' + (cls ? ' ' + cls : ''); } }
+  function saveLocal() { localStorage.setItem(KEY, JSON.stringify(store)); status('تم الحفظ', 'ok'); }
+
+  function fetchAll(build) {
+    var out = [];
+    return (function next(from) {
+      return build().range(from, from + 999).then(function (r) {
+        if (r.error) throw new Error(r.error.message);
+        out = out.concat(r.data); return r.data.length === 1000 ? next(from + 1000) : out;
+      });
+    })(0);
   }
+  function ensureItems() {
+    if (itemsReady) return itemsReady;
+    if (!cloud()) { store = loadLocal(); return (itemsReady = Promise.resolve()); }
+    store = { v: 2, items: [], scores: {} };
+    return (itemsReady = F.S.sb.from('grade_items').select('*').order('term').order('sort').then(function (r) {
+      if (r.error) { itemsReady = null; throw new Error(r.error.message); }
+      store.items = r.data.map(function (x) { return { id: x.id, term: x.term, name: x.name, max: Number(x.max_score), sort: x.sort }; });
+    }));
+  }
+  function ensureScores(section) {
+    if (!cloud() || loadedSections[section]) return loadedSections[section] || Promise.resolve();
+    var ids = F.S.data.students.filter(function (x) { return x.sectionId === section; }).map(function (x) { return x.id; });
+    if (!ids.length) return Promise.resolve();
+    return (loadedSections[section] = fetchAll(function () { return F.S.sb.from('grades').select('item_id,student_id,subject,score').in('student_id', ids).order('item_id').order('student_id').order('subject'); }).then(function (rows) {
+      rows.forEach(function (g) { var k = section + '|' + g.subject, bk = store.scores[k] || (store.scores[k] = {}), m = bk[g.item_id] || (bk[g.item_id] = {}); m[g.student_id] = Number(g.score); });
+    }).catch(function (e) { delete loadedSections[section]; throw e; }));
+  }
+  // كتابة الدرجات إلى Supabase على دفعات (بعد توقف الكتابة 0.6 ثانية)
+  function flush() {
+    if (flushing || !Object.keys(pending).length) return;
+    flushing = true;
+    var batch = pending; pending = {};
+    var ups = [], dels = [];
+    Object.keys(batch).forEach(function (k) { var x = batch[k]; (x.score === null ? dels : ups).push(x); });
+    var ops = [];
+    if (ups.length) ops.push(F.S.sb.from('grades').upsert(ups, { onConflict: 'item_id,student_id,subject' }));
+    dels.forEach(function (x) { ops.push(F.S.sb.from('grades').delete().eq('item_id', x.item_id).eq('student_id', x.student_id).eq('subject', x.subject)); });
+    Promise.all(ops).then(function (rs) {
+      var err = rs.filter(function (r) { return r.error; })[0];
+      if (err) throw new Error(err.error.message);
+      status('تم الحفظ', 'ok');
+    }).catch(function (e) {
+      Object.keys(batch).forEach(function (k) { if (!(k in pending)) pending[k] = batch[k]; });
+      status('تعذّر الحفظ: ' + e.message, 'bad');
+    }).then(function () { flushing = false; if (Object.keys(pending).length && !/تعذّر/.test((F.el('save-state') || {}).textContent || '')) saveSoon(); });
+  }
+  window.addEventListener('pagehide', function () { if (cloud()) flush(); });
+  var timer = null;
   function saveSoon() {
-    var s = F.el('save-state'); if (s) { s.textContent = 'جارٍ الحفظ…'; s.className = 'save-state'; }
-    clearTimeout(timer); timer = setTimeout(saveStore, 350);
+    status('جارٍ الحفظ…');
+    clearTimeout(timer); timer = setTimeout(cloud() ? flush : saveLocal, 600);
   }
   function uid() { return 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function termItems(term) { return store.items.filter(function (x) { return x.term === term; }).sort(function (a, b) { return a.sort - b.sort; }); }
@@ -39,22 +89,25 @@
     items.forEach(function (it) { var v = (bk[it.id] || {})[stu.id]; max += it.max; if (typeof v === 'number') { tot += v; any = true; } });
     return { tot: tot, max: max, any: any, pct: max ? tot / max * 100 : 0 };
   }
-  F.gradesSummary = function () {
-    var scores = 0;
-    Object.keys(store.scores).forEach(function (k) { Object.keys(store.scores[k]).forEach(function (i) { scores += Object.keys(store.scores[k][i]).length; }); });
-    return { items: store.items.length, scores: scores };
+  F.gradesCounts = function () {
+    return ensureItems().then(function () {
+      if (cloud()) return F.S.sb.from('grades').select('*', { count: 'exact', head: true }).then(function (r) { if (r.error) throw new Error(r.error.message); return { items: store.items.length, scores: r.count || 0 }; });
+      var scores = 0;
+      Object.keys(store.scores).forEach(function (k) { Object.keys(store.scores[k]).forEach(function (i) { scores += Object.keys(store.scores[k][i]).length; }); });
+      return { items: store.items.length, scores: scores };
+    });
   };
 
   // ---------- رصد الدرجات ----------
   function renderEntry(box) {
     var items = termItems(sel.term), stu = roster(), sec = F.S.data.secById[sel.section], bk = bucket(false);
-    if (!items.length) { box.innerHTML = '<div class="card empty">لم تُعدّ بنود الدرجات لـ«' + esc(sel.term) + '» بعد.<br><a class="btn primary" style="margin-top:12px" href="#/grades?tab=config">إعداد الدرجات</a></div>'; return; }
+    if (!items.length) { box.innerHTML = '<div class="card empty">لم تُعدّ بنود الدرجات لـ«' + esc(sel.term) + '» بعد.<br>' + (canConfig() ? '<a class="btn primary" style="margin-top:12px" href="#/grades?tab=config">إعداد الدرجات</a>' : '<br>تُعدّها الإدارة.') + '</div>'; return; }
     if (!stu.length) { box.innerHTML = '<div class="card empty">لا يوجد طلاب نشطون في هذه الشعبة</div>'; return; }
     var maxSum = items.reduce(function (a, i) { return a + i.max; }, 0);
     var body = stu.map(function (s, i) {
       var cells = items.map(function (it) {
         var v = (bk[it.id] || {})[s.id];
-        return '<td><input class="sc' + (typeof v === 'number' && v > it.max ? ' bad' : '') + '" inputmode="decimal" data-stu="' + esc(s.id) + '" data-item="' + it.id + '" value="' + (typeof v === 'number' ? v : '') + '" aria-label="' + esc(it.name + ' — ' + s.name) + '"></td>';
+        return '<td><input class="sc' + (typeof v === 'number' && v > it.max ? ' bad' : '') + '" inputmode="decimal"' + (canWrite() ? '' : ' disabled') + ' data-stu="' + esc(s.id) + '" data-item="' + it.id + '" value="' + (typeof v === 'number' ? v : '') + '" aria-label="' + esc(it.name + ' — ' + s.name) + '"></td>';
       }).join('');
       return '<tr data-row="' + esc(s.id) + '"><td class="n">' + n(i + 1) + '</td><td class="nm">' + esc(s.name) + '</td>' + cells + '<td class="tot"></td><td class="pct"></td><td class="lab"></td></tr>';
     }).join('');
@@ -92,6 +145,7 @@
       t.classList.remove('bad');
       var bk = bucket(true), m = bk[it.id] || (bk[it.id] = {});
       if (v === null) delete m[t.dataset.stu]; else m[t.dataset.stu] = v;
+      if (cloud()) pending[it.id + '|' + t.dataset.stu + '|' + sel.subject] = { item_id: it.id, student_id: t.dataset.stu, subject: sel.subject, score: v };
       saveSoon(); updateRow(items, bk, stu.find(function (s) { return s.id === t.dataset.stu; })); updateFoot(items, bk, stu);
     };
     box.onkeydown = function (e) {
@@ -113,7 +167,7 @@
   // ---------- كشف الصف ----------
   function renderSummary(box) {
     var items = termItems(sel.term), stu = roster(), sec = F.S.data.secById[sel.section], subjects = F.CFG.SUBJECTS;
-    if (!items.length) { box.innerHTML = '<div class="card empty">لم تُعدّ بنود الدرجات بعد. <a href="#/grades?tab=config">إعداد الدرجات</a></div>'; return; }
+    if (!items.length) { box.innerHTML = '<div class="card empty">لم تُعدّ بنود الدرجات بعد.</div>'; return; }
     if (!stu.length) { box.innerHTML = '<div class="card empty">لا يوجد طلاب نشطون في هذه الشعبة</div>'; return; }
     var bks = subjects.map(function (sub) { return store.scores[sel.section + '|' + sub] || {}; });
     var filled = bks.filter(function (b) { return items.some(function (it) { return b[it.id] && Object.keys(b[it.id]).length; }); }).length;
@@ -132,73 +186,101 @@
     F.el('s-csv').onclick = function () { F.download('class-sheet-' + sec.name + '.csv', F.csv([['الطالب'].concat(subjects, ['المعدل %'])].concat(rows.map(function (r) { return r.csv; })))); };
   }
 
-  // ---------- إعداد الدرجات (الإدارة) ----------
+  // ---------- إعداد الدرجات (المدير العام يعدّل، والمدير يطّلع) ----------
   function renderConfig(box) {
-    var items = termItems(sel.term), sum = items.reduce(function (a, x) { return a + x.max; }, 0);
+    var items = termItems(sel.term), sum = items.reduce(function (a, x) { return a + x.max; }, 0), ed = canConfig(), dis = ed ? '' : ' disabled';
     var used = {}; Object.keys(store.scores).forEach(function (k) { Object.keys(store.scores[k]).forEach(function (i) { used[i] = (used[i] || 0) + Object.keys(store.scores[k][i]).length; }); });
-    box.innerHTML = '<p class="save-state" style="margin:0 0 12px">لكل فصل دراسي اختباراته ودرجة كلٍّ منها (مثل: اختبار أكتوبر 10، اختبار نصف الفصل 30). تنطبق على كل الشعب والمواد، ويُحسب المجموع من الرصد عليها.</p>' +
-      '<form class="card" id="gc-form" style="margin-bottom:16px"><h3>إضافة اختبار إلى «' + esc(sel.term) + '»</h3><div class="filters" style="margin:0">' +
+    box.innerHTML = '<p class="save-state" style="margin:0 0 12px">لكل فصل دراسي اختباراته ودرجة كلٍّ منها (مثل: اختبار أكتوبر 10، اختبار نصف الفصل 30). تنطبق على كل الشعب والمواد، ويُحسب المجموع من الرصد عليها.' + (ed ? '' : ' (للاطلاع فقط)') + '</p>' +
+      (ed ? '<form class="card" id="gc-form" style="margin-bottom:16px"><h3>إضافة اختبار إلى «' + esc(sel.term) + '»</h3><div class="filters" style="margin:0">' +
         '<label class="field grow"><span>اسم الاختبار</span><input id="gc-name" required placeholder="مثال: اختبار أكتوبر"></label>' +
         '<label class="field" style="min-width:110px"><span>الدرجة</span><input id="gc-max" type="number" min="0.5" step="0.5" required placeholder="10"></label>' +
-        '<button class="btn primary" type="submit">إضافة</button></div></form>' +
-      (items.length ? '<div class="card"><h3>' + esc(sel.term) + ' — المجموع <span class="num">' + fmt(sum) + '</span></h3><div class="table-wrap" style="box-shadow:none"><table class="t"><thead><tr><th>م</th><th>الاختبار</th><th>الدرجة</th><th>الترتيب</th><th>درجات مرصودة</th><th></th></tr></thead><tbody>' +
+        '<button class="btn primary" type="submit">إضافة</button></div></form>' : '') +
+      (items.length ? '<div class="card"><h3>' + esc(sel.term) + ' — المجموع <span class="num">' + fmt(sum) + '</span></h3><div class="table-wrap" style="box-shadow:none"><table class="t"><thead><tr><th>م</th><th>الاختبار</th><th>الدرجة</th><th>الترتيب</th>' + (cloud() ? '' : '<th>درجات مرصودة</th>') + (ed ? '<th></th>' : '') + '</tr></thead><tbody>' +
         items.map(function (x, i) {
-          return '<tr><td class="n">' + n(i + 1) + '</td><td><input class="cfg-in" data-cname="' + x.id + '" value="' + esc(x.name) + '" style="width:100%;min-width:180px"></td>' +
-            '<td><input class="cfg-in" type="number" min="0.5" step="0.5" data-cmax="' + x.id + '" value="' + x.max + '" style="width:90px"></td>' +
-            '<td><input class="cfg-in" type="number" step="1" data-csort="' + x.id + '" value="' + x.sort + '" style="width:80px"></td>' +
-            '<td>' + n(used[x.id] || 0) + '</td><td><button class="btn sm danger" data-cdel="' + x.id + '">حذف</button></td></tr>';
-        }).join('') + '</tbody></table></div><p class="save-state" style="margin:10px 0 0">التعديل يُحفظ عند الخروج من الخانة.</p></div>'
+          return '<tr><td class="n">' + n(i + 1) + '</td><td><input class="cfg-in" data-cname="' + x.id + '" value="' + esc(x.name) + '" style="width:100%;min-width:180px"' + dis + '></td>' +
+            '<td><input class="cfg-in" type="number" min="0.5" step="0.5" data-cmax="' + x.id + '" value="' + x.max + '" style="width:90px"' + dis + '></td>' +
+            '<td><input class="cfg-in" type="number" step="1" data-csort="' + x.id + '" value="' + x.sort + '" style="width:80px"' + dis + '></td>' +
+            (cloud() ? '' : '<td>' + n(used[x.id] || 0) + '</td>') + (ed ? '<td><button class="btn sm danger" data-cdel="' + x.id + '">حذف</button></td>' : '') + '</tr>';
+        }).join('') + '</tbody></table></div>' + (ed ? '<p class="save-state" style="margin:10px 0 0">التعديل يُحفظ عند الخروج من الخانة.</p>' : '') + '</div>'
         : '<div class="card empty">لا اختبارات في هذا الفصل بعد.</div>');
   }
+  // ينفّذ عملية على البنود (محليًا أو في Supabase) ثم يعيد رسم الشاشة؛ الفشل يظهر برسالة ويُعاد تحميل البنود
+  function cfgOp(box, local, remote) {
+    var p;
+    if (!cloud()) { try { local(); saveLocal(); p = Promise.resolve(); } catch (e) { p = Promise.reject(e); } }
+    else p = remote().then(function (r) { if (r && r.error) throw new Error(r.error.message); return r; });
+    return p.then(function () { renderConfig(box); wireConfig(box); }).catch(function (e) {
+      alert('تعذّر الحفظ: ' + e.message);
+      itemsReady = null; ensureItems().then(function () { renderConfig(box); wireConfig(box); });
+    });
+  }
   function wireConfig(box) {
-    var form = F.el('gc-form');
-    form.onsubmit = function (e) {
+    if (!canConfig()) { box.onchange = box.onclick = null; return; }
+    F.el('gc-form').onsubmit = function (e) {
       e.preventDefault();
-      var name = F.el('gc-name').value.trim(), max = parseFloat(F.el('gc-max').value);
+      var name = F.el('gc-name').value.trim(), max = parseFloat(F.el('gc-max').value), sort = termItems(sel.term).length + 1;
       if (!name || !(max > 0)) return;
-      store.items.push({ id: uid(), term: sel.term, name: name, max: max, sort: termItems(sel.term).length + 1 });
-      saveStore(); renderConfig(box); wireConfig(box);
+      if (!cloud()) return cfgOp(box, function () { store.items.push({ id: uid(), term: sel.term, name: name, max: max, sort: sort }); });
+      F.S.sb.from('grade_items').insert({ term: sel.term, name: name, max_score: max, sort: sort }).select().single().then(function (r) {
+        if (r.error) { alert('تعذّر الحفظ: ' + r.error.message); return; }
+        store.items.push({ id: r.data.id, term: r.data.term, name: r.data.name, max: Number(r.data.max_score), sort: r.data.sort }); renderConfig(box); wireConfig(box);
+      });
     };
     box.onchange = function (e) {
       var t = e.target, id = t.dataset.cname || t.dataset.cmax || t.dataset.csort; if (!id) return;
       var it = store.items.find(function (x) { return x.id === id; }); if (!it) return;
-      if (t.dataset.cname) { var v = t.value.trim(); if (!v) { t.value = it.name; return; } it.name = v; }
-      else if (t.dataset.cmax) { var m = parseFloat(t.value); if (!(m > 0)) { t.value = it.max; return; } it.max = m; }
-      else { var s = parseInt(t.value, 10); if (isNaN(s)) { t.value = it.sort; return; } it.sort = s; }
-      saveStore(); renderConfig(box); wireConfig(box);
+      var patch, apply;
+      if (t.dataset.cname) { var v = t.value.trim(); if (!v) { t.value = it.name; return; } patch = { name: v }; apply = function () { it.name = v; }; }
+      else if (t.dataset.cmax) { var m = parseFloat(t.value); if (!(m > 0)) { t.value = it.max; return; } patch = { max_score: m }; apply = function () { it.max = m; }; }
+      else { var so = parseInt(t.value, 10); if (isNaN(so)) { t.value = it.sort; return; } patch = { sort: so }; apply = function () { it.sort = so; }; }
+      cfgOp(box, apply, function () { return F.S.sb.from('grade_items').update(patch).eq('id', id).then(function (r) { if (!r.error) apply(); return r; }); });
     };
     box.onclick = function (e) {
       var b = e.target.closest('[data-cdel]'); if (!b) return;
       var it = store.items.find(function (x) { return x.id === b.dataset.cdel; });
       if (!it || !confirm('حذف «' + it.name + '»؟ ستُحذف كل الدرجات المرصودة عليه.')) return;
-      store.items = store.items.filter(function (x) { return x.id !== it.id; });
-      Object.keys(store.scores).forEach(function (k) { delete store.scores[k][it.id]; });
-      saveStore(); renderConfig(box); wireConfig(box);
+      function apply() { store.items = store.items.filter(function (x) { return x.id !== it.id; }); Object.keys(store.scores).forEach(function (k) { delete store.scores[k][it.id]; }); }
+      cfgOp(box, apply, function () { return F.S.sb.from('grade_items').delete().eq('id', it.id).then(function (r) { if (!r.error) apply(); return r; }); });
     };
   }
 
   F.register('grades', function (app, q) {
-    var d = F.S.data;
+    var d = F.S.data, teacher = role() === 'teacher', token = 0;
+    // المعلم: شعبه ومواده المكلّف بها فقط؛ غيره: كل الشعب والمواد
+    var sections = teacher ? d.sections.filter(function (x) { return F.S.assign.some(function (a) { return a.section_id === x.id; }); }) : d.sections;
+    function subjectsOf(sec) { return teacher ? F.S.assign.filter(function (a) { return a.section_id === sec; }).map(function (a) { return a.subject; }) : F.CFG.SUBJECTS; }
     if (q && q.section) sel.section = q.section;
     if (q && q.tab) sel.tab = q.tab;
-    if (!sel.section || !d.secById[sel.section]) sel.section = d.sections[0].id;
+    if (q && q.subject) sel.subject = q.subject;
+    if (teacher && sel.tab !== 'entry') sel.tab = 'entry';
+    if (!canConfig() && role() !== 'manager' && sel.tab === 'config') sel.tab = 'entry';
+    if (!sections.length) { app.innerHTML = '<div class="page-head"><div><h2>الدرجات</h2></div></div><div class="card empty">لم تُكلَّف بأي شعبة أو مادة بعد. تواصل مع الإدارة.</div>'; return; }
+    if (!sel.section || !sections.some(function (x) { return x.id === sel.section; })) sel.section = sections[0].id;
     if (!sel.term) sel.term = F.CFG.TERMS[0];
-    if (!sel.subject) sel.subject = F.CFG.SUBJECTS[0];
+    function fixSubject() { var l = subjectsOf(sel.section); if (l.indexOf(sel.subject) < 0) sel.subject = l[0]; }
     function opt(v, l, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>'; }
+    function fail(e) { F.el('g-box').innerHTML = '<div class="card empty"><h3>تعذّر تحميل الدرجات</h3><p class="num">' + esc(e.message) + '</p></div>'; }
     function draw() {
+      fixSubject();
+      var mine = ++token;
+      F.el('g-subject').innerHTML = subjectsOf(sel.section).map(function (s) { return opt(s, s, sel.subject); }).join('');
       F.el('g-section-field').style.display = sel.tab === 'config' ? 'none' : '';
       F.el('g-subject-field').style.display = sel.tab === 'entry' ? '' : 'none';
       document.querySelectorAll('.tab').forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === sel.tab)); });
       var box = F.el('g-box'); box.onclick = box.oninput = box.onchange = box.onkeydown = null;
-      if (sel.tab === 'entry') renderEntry(box); else if (sel.tab === 'summary') renderSummary(box); else { renderConfig(box); wireConfig(box); }
+      box.innerHTML = '<div class="loading">جارٍ التحميل…</div>';
+      ensureItems().then(function () { return sel.tab === 'config' ? null : ensureScores(sel.section); }).then(function () {
+        if (mine !== token) return;   // اختار المستخدم شيئًا آخر أثناء التحميل
+        if (sel.tab === 'entry') renderEntry(box); else if (sel.tab === 'summary') renderSummary(box); else { renderConfig(box); wireConfig(box); }
+      }).catch(fail);
     }
-    app.innerHTML = '<div class="page-head"><div><h2>الدرجات</h2><p>رصد درجات الطلاب وكشف الصف وإعداد البنود — العام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
+    app.innerHTML = '<div class="page-head"><div><h2>الدرجات</h2><p>' + (teacher ? 'رصد درجات شعبك ومواد تدريسك' : 'رصد درجات الطلاب وكشف الصف وإعداد البنود') + ' — العام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
       '<div class="filters no-print">' +
         '<label class="field" id="g-term-field"><span>الفصل</span><select id="g-term">' + F.CFG.TERMS.map(function (t) { return opt(t, t, sel.term); }).join('') + '</select></label>' +
-        '<label class="field" id="g-section-field"><span>الشعبة</span><select id="g-section">' + d.sections.map(function (s) { return opt(s.id, s.name, sel.section); }).join('') + '</select></label>' +
-        '<label class="field" id="g-subject-field"><span>المادة</span><select id="g-subject">' + F.CFG.SUBJECTS.map(function (s) { return opt(s, s, sel.subject); }).join('') + '</select></label>' +
+        '<label class="field" id="g-section-field"><span>الشعبة</span><select id="g-section">' + sections.map(function (s) { return opt(s.id, s.name, sel.section); }).join('') + '</select></label>' +
+        '<label class="field" id="g-subject-field"><span>المادة</span><select id="g-subject"></select></label>' +
       '</div>' +
-      '<div class="tabs no-print" role="tablist"><button class="tab" role="tab" data-tab="entry">رصد الدرجات</button><button class="tab" role="tab" data-tab="summary">كشف الصف</button><button class="tab" role="tab" data-tab="config">إعداد الدرجات</button></div>' +
+      '<div class="tabs no-print" role="tablist"><button class="tab" role="tab" data-tab="entry">رصد الدرجات</button>' + (teacher ? '' : '<button class="tab" role="tab" data-tab="summary">كشف الصف</button><button class="tab" role="tab" data-tab="config">إعداد الدرجات</button>') + '</div>' +
       '<div id="g-box"></div>';
     F.el('g-section').onchange = function (e) { sel.section = e.target.value; draw(); };
     F.el('g-term').onchange = function (e) { sel.term = e.target.value; draw(); };

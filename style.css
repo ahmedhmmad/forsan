@@ -240,3 +240,17 @@ table.g tfoot td { background: #F2F8FC; font-weight: 700; color: var(--head); bo
 }
 table.t tfoot td { background: #F2F8FC; font-weight: 700; color: var(--head); border-top: 2px solid var(--line); padding: 10px 14px; }
 table.g td.nm { min-width: 230px; white-space: nowrap; }
+
+/* ===== الدخول والمستخدمون ===== */
+body.auth-mode #side, body.auth-mode #side-scrim, body.auth-mode .menu-btn, body.auth-mode .mast-meta { display: none; }
+.card.login { max-width: 440px; margin: 28px auto 0; display: flex; flex-direction: column; gap: 14px; }
+.card.login h2 { font-size: 24px; }
+.card.login p { margin: 0; }
+#userbar { display: flex; flex-direction: column; gap: 8px; }
+#userbar .who b { display: block; color: #fff; }
+#userbar .who small { color: var(--sky-light); }
+#userbar .btn { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .25); color: #fff; justify-content: center; }
+#userbar .btn:hover { background: rgba(255, 255, 255, .18); }
+table.t select, table.t input.cfg-in { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+table.t input.cfg-in:disabled { background: #F4F8FB; color: var(--ink); }
+.save-state.bad { color: var(--red); font-weight: 600; }

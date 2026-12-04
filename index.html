@@ -26,8 +26,8 @@
     </div>
     <nav id="nav"></nav>
     <div class="side-foot">
+      <div id="userbar"></div>
       <span>العام الدراسي <b id="side-year"></b></span>
-      <span class="side-note">نسخة تجريبية — البيانات محلية على هذا الجهاز</span>
     </div>
   </aside>
   <div id="side-scrim"></div>
@@ -53,11 +53,12 @@
     <main id="app" aria-live="polite"></main>
   </div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script>
   (function () {
     var v = '?v=' + window.APP_BUILD;
-    ['core', 'home', 'students', 'staff', 'grades', 'start'].forEach(function (f) {
+    ['core', 'home', 'students', 'staff', 'grades', 'users', 'start'].forEach(function (f) {
       document.write('<script src="js/' + f + '.js' + v + '"><\/script>');
     });
   })();
