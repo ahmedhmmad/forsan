@@ -123,11 +123,13 @@ window.FG = (function () {
     el('logout-btn').onclick = function () { S.sb.auth.signOut(); };
   }
   // اسم المستخدم ⇄ البريد الداخلي. من كتب «@» يُعامل كبريد كامل، وإلا أُضيف نطاق LOGIN_DOMAIN.
+  // قيمة احتياطية: لو بقيت نسخة قديمة من config.js في ذاكرة المتصفح بلا LOGIN_DOMAIN
+  function loginDomain() { return CFG.LOGIN_DOMAIN || 'ahmedhmmad.github.io'; }
   function toEmail(u) {
     u = String(u || '').trim().toLowerCase().replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 1632); }).replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 1776); });
-    return u.indexOf('@') > -1 ? u : u + '@' + CFG.LOGIN_DOMAIN;
+    return u.indexOf('@') > -1 ? u : u + '@' + loginDomain();
   }
-  function shownName(email) { var suf = '@' + CFG.LOGIN_DOMAIN; email = String(email || ''); return email.slice(-suf.length) === suf ? email.slice(0, -suf.length) : email; }
+  function shownName(email) { var suf = '@' + loginDomain(); email = String(email || ''); return email.slice(-suf.length) === suf ? email.slice(0, -suf.length) : email; }
   function validUser(u) { return /^[a-z0-9._-]+$/.test(u) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u); }
   function resetSession() { S.user = S.profile = S.role = S.data = null; S.assign = []; el('userbar').innerHTML = ''; }
   function showLogin(msg) {
