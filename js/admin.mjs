@@ -52,7 +52,7 @@ const datasets = {
 const pageSize = 30;
 const admissionStatus = { pending: 'قيد المراجعة', accepted: 'مقبول', rejected: 'مرفوض' };
 const login = document.querySelector('#login');
-const activation = document.querySelector('#teacher-activation');
+const passwordChange = document.querySelector('#worker-password-change');
 const workspace = document.querySelector('#workspace');
 const sections = document.querySelector('#sections');
 const records = document.querySelector('#records');
@@ -109,7 +109,7 @@ async function loadIdentity(session) {
   records.replaceChildren();
   sections.replaceChildren();
   workspace.hidden = true;
-  activation.hidden = true;
+  passwordChange.hidden = true;
   document.body.classList.toggle('staff-signin', !session);
   if (session) workspace.before(status);
   else document.querySelector('#signin-body').prepend(status);
@@ -117,6 +117,23 @@ async function loadIdentity(session) {
   status.textContent = session ? 'جارٍ التحقق من الصلاحيات…' : '';
   if (!session) return;
 
+  const state = await db.rpc('worker_account_state');
+  if (version !== identityVersion) return;
+  if (state.error || state.data !== 'ready') {
+    document.body.classList.add('staff-signin');
+    document.querySelector('#signin-body').prepend(status);
+    if (state.data === 'password_required') {
+      passwordChange.reset();
+      passwordChange.hidden = false;
+      status.textContent = 'عيّن كلمة المرور الدائمة للمتابعة.';
+      passwordChange.elements.nextPassword.focus();
+    } else {
+      await db.auth.signOut({ scope: 'local' });
+      if (version === identityVersion) await loadIdentity(null);
+      status.textContent = state.error ? 'تعذّر التحقق من صلاحية الجلسة. سجّل الدخول مجددًا.' : 'الحساب موقوف أو انتهت الجلسة.';
+    }
+    return;
+  }
   const result = await db.from('profiles').select().eq('id', session.user.id).maybeSingle();
   if (version !== identityVersion) return;
   profile = result.data;
@@ -523,7 +540,7 @@ function showWorkerEditor(editor, worker, refresh) {
     username = field(form, 'account_login', 'اسم المستخدم أو رقم الهوية', 64);
     username.dir = 'ltr';
     username.autocomplete = 'off';
-    add(form, 'p', 'عند إنشاء حساب، يبدأ العامل بكلمة المرور المؤقتة 123456 ورمز تفعيل خاص، ثم يعيّن كلمة المرور الدائمة.');
+    add(form, 'p', 'عند إنشاء حساب، تظهر كلمة مرور مؤقتة خاصة بالعامل لتسليمها له. يغيّرها عند أول دخول.');
   } else if (worker?.account_id) {
     add(form, 'p', 'يوجد حساب دخول مرتبط بهذا العامل.');
   }
@@ -554,6 +571,27 @@ function showWorkerEditor(editor, worker, refresh) {
   const code = add(form, 'output');
   code.dir = 'ltr';
   code.hidden = true;
+  if (worker?.account_id && worker.active && profile.role === 'superadmin') {
+    const reissue = button(actions, 'إصدار كلمة مرور مؤقتة جديدة', async () => {
+      reissue.disabled = save.disabled = true;
+      code.hidden = true;
+      try {
+        const { data, error } = await db.rpc('issue_worker_password', { p_id: worker.id });
+        if (error) {
+          message.textContent = 'تعذّر إصدار كلمة المرور المؤقتة.';
+          return;
+        }
+        code.textContent = data;
+        code.hidden = false;
+        message.textContent = 'أُلغيت جلسات الحساب. سلّم العامل كلمة المرور الجديدة على نحو خاص.';
+      } catch {
+        message.textContent = 'تعذّر الاتصال أثناء إصدار كلمة المرور.';
+      } finally {
+        reissue.disabled = save.disabled = false;
+      }
+    });
+  }
+
   name.focus();
 
   form.addEventListener('submit', async (event) => {
@@ -578,11 +616,11 @@ function showWorkerEditor(editor, worker, refresh) {
       form.querySelectorAll('input, select').forEach((input) => { input.disabled = true; });
       actions.removeChild(save);
       cancel.textContent = 'إغلاق';
-      message.textContent = data.activation_code
-        ? 'تم الحفظ. سلّم العامل رمز التفعيل التالي على نحو خاص.'
+      message.textContent = data.temporary_password
+        ? 'تم الحفظ. سلّم العامل كلمة المرور المؤقتة التالية على نحو خاص.'
         : 'تم حفظ بيانات العامل.';
-      code.textContent = data.activation_code ?? '';
-      code.hidden = !data.activation_code;
+      code.textContent = data.temporary_password ?? '';
+      code.hidden = !data.temporary_password;
       await refresh();
     } catch {
       message.textContent = 'تعذّر الاتصال. افحص قائمة العاملين قبل إعادة المحاولة.';
@@ -590,15 +628,6 @@ function showWorkerEditor(editor, worker, refresh) {
       save.disabled = cancel.disabled = false;
     }
   });
-}
-
-function showActivation(identifier = '') {
-  login.hidden = true;
-  activation.reset();
-  activation.hidden = false;
-  activation.elements.identifier.value = identifier;
-  activation.elements[identifier ? 'temporary' : 'identifier'].focus();
-  status.textContent = '';
 }
 
 function isEasyPassword(value) {
@@ -677,67 +706,53 @@ async function start() {
     }
   });
 
-  document.querySelector('#show-teacher-activation').addEventListener('click', () => showActivation());
-  document.querySelector('#cancel-teacher-activation').addEventListener('click', () => {
-    activation.reset();
-    activation.hidden = true;
-    login.hidden = false;
-    status.textContent = '';
-    login.elements.login.focus();
+  document.querySelector('#cancel-password-change').addEventListener('click', () => {
+    logout.click();
   });
-  activation.addEventListener('submit', async (event) => {
+  passwordChange.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const { identifier, temporary, code, nextPassword } = activation.elements;
-    const email = identifier.value.includes('@') ? '' : authIdentifier(identifier.value);
-    if (isEasyPassword(nextPassword.value) || new TextEncoder().encode(nextPassword.value).length > 72) {
+    const input = passwordChange.elements.nextPassword;
+    const submit = passwordChange.querySelector('[type="submit"]');
+    if (isEasyPassword(input.value) || new TextEncoder().encode(input.value).length > 72) {
       status.textContent = 'اختر كلمة مرور غير 123456 أو تسلسل رقمي سهل التخمين.';
       return;
     }
-    if (!email || temporary.value !== '123456' || !/^[a-f0-9]{32}$/i.test(code.value.trim())) {
-      status.textContent = 'تحقق من اسم المستخدم وكلمة المرور المؤقتة ورمز التفعيل.';
-      return;
-    }
-    const submit = activation.querySelector('[type="submit"]');
     submit.disabled = true;
-    status.textContent = 'جارٍ تفعيل الحساب…';
     try {
-      const password = nextPassword.value;
-      const { error } = await db.rpc('activate_teacher_account', {
-        p_login: displayIdentifier(email), p_temporary_password: temporary.value,
-        p_code: code.value.trim().toLowerCase(), p_password: password,
-      });
+      const { error } = await db.rpc('finish_worker_password_change', { p_password: input.value });
       if (error) {
-        status.textContent = 'تعذّر تفعيل الحساب. تحقق من الرمز ومن أن الحساب بانتظار التفعيل.';
+        status.textContent = error.code === '22023' ? 'اختر كلمة مرور مختلفة عن المؤقتة.' : 'تعذّر تغيير كلمة المرور. تحقق من الجلسة.';
         return;
       }
-      const { error: signInError } = await db.auth.signInWithPassword({ email, password });
-      if (signInError) {
-        activation.hidden = true;
-        login.hidden = false;
-        status.textContent = 'فُعّل الحساب. سجّل الدخول بكلمة المرور الدائمة.';
-      }
+      await db.auth.signOut({ scope: 'local' });
+      await loadIdentity(null);
+      status.textContent = 'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الدائمة.';
     } catch {
-      status.textContent = 'تعذّر الاتصال. جرّب الدخول بكلمة المرور الدائمة إذا اكتمل التفعيل.';
+      status.textContent = 'تعذّر الاتصال. تحقق من الجلسة وحاول مرة أخرى.';
     } finally {
-      temporary.value = '';
-      code.value = '';
-      nextPassword.value = '';
+      input.value = '';
       submit.disabled = false;
     }
   });
+
+  async function checkWorkerSession() {
+    if (workspace.hidden && passwordChange.hidden) return;
+    const version = identityVersion;
+    const { data, error } = await db.rpc('worker_account_state');
+    if (version !== identityVersion || error || data !== 'disabled') return;
+    await loadIdentity(null);
+    status.textContent = 'الحساب موقوف أو انتهت الجلسة.';
+    await db.auth.signOut({ scope: 'local' });
+  }
+  const checkSession = () => checkWorkerSession().catch(() => {});
+  window.addEventListener('focus', checkSession);
+  window.setInterval(checkSession, 20000);
 
   login.addEventListener('submit', async (event) => {
     event.preventDefault();
     const email = authIdentifier(login.elements.login.value);
     if (!email) {
       status.textContent = 'أدخل اسم المستخدم أو رقم الهوية كما عيّنه المركز.';
-      return;
-    }
-    if (email.endsWith(usernameSuffix) && login.elements.password.value === '123456') {
-      showActivation(login.elements.login.value.trim());
-      activation.elements.temporary.value = '123456';
-      login.elements.password.value = '';
-      activation.elements.code.focus();
       return;
     }
     const submit = login.querySelector('button');
