@@ -128,7 +128,7 @@ window.FG = (function () {
     return u.indexOf('@') > -1 ? u : u + '@' + CFG.LOGIN_DOMAIN;
   }
   function shownName(email) { var suf = '@' + CFG.LOGIN_DOMAIN; email = String(email || ''); return email.slice(-suf.length) === suf ? email.slice(0, -suf.length) : email; }
-  function validUser(u) { return /^[a-z0-9._-]+$/.test(u) || /^[^@s]+@[^@s]+.[^@s]+$/.test(u); }
+  function validUser(u) { return /^[a-z0-9._-]+$/.test(u) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u); }
   function resetSession() { S.user = S.profile = S.role = S.data = null; S.assign = []; el('userbar').innerHTML = ''; }
   function showLogin(msg) {
     resetSession(); setAuthMode(true);
