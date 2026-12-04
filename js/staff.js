@@ -22,14 +22,16 @@
       if (a) return '<td><span class="tag green" title="' + esc(a.email) + '">' + esc(F.ROLES[a.role] || a.role) + '</span> <small class="num">' + esc(a.email) + '</small></td>';
       return '<td><button class="btn sm stf-acc" data-id="' + esc(p.id) + '">إنشاء حساب</button></td>';
     }
+    function editCell(p) { return '<td><button class="btn sm stf-edit" data-id="' + esc(p.id) + '">تعديل</button></td>';
+    }
     function view() {
       var rows = d.staff.filter(match);
       F.el('stf-body').innerHTML = rows.length ? rows.map(function (p, i) {
         var sec = d.secById[p.homeroomSectionId];
         return '<tr><td class="n">' + n(i + 1) + '</td><td class="nm">' + esc(p.name) + '</td><td>' + esc(p.job || '—') + '</td><td>' + esc(p.subject || p.specialty || '—') + '</td>' +
           '<td><span class="tag ' + (p.category === 'معلمون' ? '' : 'gray') + '">' + esc(p.category) + '</span></td><td>' + (sec ? esc(sec.name) : '—') + '</td><td>' + F.phoneCell(p.phone) + '</td>' +
-          '<td class="num">' + esc(F.fmtDate(p.start) || '—') + '</td><td><span class="tag ' + (p.status === 'نشط' ? 'green' : 'gray') + '">' + esc(p.status) + '</span></td>' + (canAdd ? accountCell(p) : '') + '</tr>';
-      }).join('') : '<tr><td colspan="' + (canAdd ? 10 : 9) + '" class="empty">لا يوجد عاملون مطابقون للبحث</td></tr>';
+          '<td class="num">' + esc(F.fmtDate(p.start) || '—') + '</td><td><span class="tag ' + (p.status === 'نشط' ? 'green' : 'gray') + '">' + esc(p.status) + '</span></td>' + (canAdd ? accountCell(p) + editCell(p) : '') + '</tr>';
+      }).join('') : '<tr><td colspan="' + (canAdd ? 11 : 9) + '" class="empty">لا يوجد عاملون مطابقون للبحث</td></tr>';
       F.el('stf-count').innerHTML = 'عرض ' + n(rows.length) + ' من ' + n(d.staff.length) + ' عاملًا';
       F.el('stf-chips').querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', String(st.category === c.dataset.cat)); });
     }
@@ -42,7 +44,7 @@
         '<label class="field"><span>الحالة</span><select id="s-status">' + opt('', 'الكل', st.status) + opt('نشط', 'نشط', st.status) + opt('غير نشط', 'غير نشط', st.status) + '</select></label>' +
         '<label class="field"><span>تنبيه بيانات</span><select id="s-flag">' + opt('', 'بدون', st.flag) + opt('nophone', 'بلا هاتف', st.flag) + '</select></label>' +
       '</div>' +
-      '<div class="table-wrap"><table class="t"><thead><tr><th>#</th><th>الاسم</th><th>الوظيفة</th><th>المادة / التخصص</th><th>الفئة</th><th>مربية صف</th><th>الهاتف</th><th>بداية العمل</th><th>الحالة</th>' + (canAdd ? '<th>الحساب</th>' : '') + '</tr></thead><tbody id="stf-body"></tbody></table></div>' +
+      '<div class="table-wrap"><table class="t"><thead><tr><th>#</th><th>الاسم</th><th>الوظيفة</th><th>المادة / التخصص</th><th>الفئة</th><th>مربية صف</th><th>الهاتف</th><th>بداية العمل</th><th>الحالة</th>' + (canAdd ? '<th>الحساب</th><th></th>' : '') + '</tr></thead><tbody id="stf-body"></tbody></table></div>' +
       '<div class="pager"><span id="stf-count"></span></div>';
     var bind = function (id, key) { F.el(id).oninput = F.el(id).onchange = function (e) { st[key] = e.target.value; view(); }; };
     bind('s-q', 'q'); bind('s-status', 'status'); bind('s-flag', 'flag');
@@ -103,6 +105,32 @@
         });
       };
     }
+    function openEditForm(p) {
+      function v(x) { return 'value="' + esc(x || '') + '"'; }
+      F.el('stf-form-box').innerHTML = '<form class="card" id="edit-form" style="margin-bottom:14px"><h3 style="margin-top:0">تعديل بيانات: ' + esc(p.name) + '</h3><div class="filters" style="margin:0 0 8px">' +
+        field('e-name', 'الاسم', 'required ' + v(p.name)) +
+        '<label class="field"><span>الفئة</span><select id="e-cat">' + CATS.map(function (c) { return opt(c, c, p.category); }).join('') + '</select></label>' +
+        field('e-job', 'الوظيفة', v(p.job)) + field('e-subject', 'المادة', v(p.subject)) + field('e-spec', 'التخصص', v(p.specialty)) + field('e-qual', 'المؤهل', v(p.qualification)) +
+        field('e-phone', 'الهاتف', 'dir="ltr" inputmode="tel" ' + v(p.phone)) + field('e-start', 'بداية العمل', 'type="date" dir="ltr" ' + v(p.start)) + field('e-end', 'نهاية العمل', 'type="date" dir="ltr" ' + v(p.end)) +
+        '<label class="field"><span>الحالة</span><select id="e-status">' + opt('نشط', 'نشط', p.status) + opt('غير نشط', 'غير نشط', p.status) + '</select></label></div>' +
+        '<button class="btn primary" type="submit" id="e-save">حفظ التعديل</button> <button class="btn" type="button" id="e-cancel">إلغاء</button> <span class="save-state" id="e-msg"></span></form>';
+      F.el('edit-form').scrollIntoView({ block: 'nearest' }); F.el('e-name').focus();
+      F.el('e-cancel').onclick = function () { F.el('stf-form-box').innerHTML = ''; };
+      F.el('edit-form').onsubmit = function (e) {
+        e.preventDefault();
+        var btn = F.el('e-save'), cat = F.el('e-cat').value;
+        var row = { name: F.el('e-name').value.trim(), category: cat, is_teacher: cat === 'معلمون', job: F.el('e-job').value.trim(), specialty: F.el('e-spec').value.trim(),
+          subject: F.el('e-subject').value.trim(), qualification: F.el('e-qual').value.trim(), phone: F.el('e-phone').value.trim(), status: F.el('e-status').value,
+          start_date: F.el('e-start').value || null, end_date: F.el('e-end').value || null };
+        btn.disabled = true; F.el('e-msg').textContent = 'جارٍ الحفظ…';
+        F.S.sb.from('staff').update(row).eq('id', p.id).select('id').then(function (r) {
+          if (r.error || !r.data || !r.data.length) { btn.disabled = false; F.el('e-msg').textContent = ''; return alert('تعذّر التنفيذ: ' + (r.error ? r.error.message : 'لم يُحفظ التعديل (صلاحية؟)')); }
+          p.name = row.name; p.category = row.category; p.isTeacher = row.is_teacher; p.job = row.job; p.specialty = row.specialty; p.subject = row.subject;
+          p.qualification = row.qualification; p.phone = row.phone; p.status = row.status; p.start = row.start_date || ''; p.end = row.end_date || '';
+          F.el('stf-form-box').innerHTML = ''; view();
+        });
+      };
+    }
     function openAccountForm(p) {
       F.el('stf-form-box').innerHTML = '<form class="card" id="acc-form" style="margin-bottom:14px"><h3 style="margin-top:0">إنشاء حساب دخول: ' + esc(p.name) + '</h3><div class="filters" style="margin:0 0 8px">' +
         field('a-email', 'البريد الإلكتروني', 'type="email" dir="ltr" required') + field('a-pass', 'كلمة المرور (8 أحرف على الأقل)', 'type="text" minlength="8" dir="ltr" autocomplete="off" required') +
@@ -122,8 +150,9 @@
     if (canAdd) {
       F.el('stf-new').onclick = openForm;
       F.el('stf-body').onclick = function (e) {
-        var b = e.target.closest('.stf-acc'); if (!b) return;
-        var p = d.staffById[b.dataset.id]; if (p) openAccountForm(p);
+        var b = e.target.closest('.stf-acc, .stf-edit'); if (!b) return;
+        var p = d.staffById[b.dataset.id]; if (!p) return;
+        if (b.classList.contains('stf-edit')) openEditForm(p); else openAccountForm(p);
       };
       F.S.sb.from('profiles').select('email,role,staff_id').not('staff_id', 'is', null).then(function (r) {
         if (r.error) return;   // تعذّر معرفة الحسابات القائمة: ستظهر أزرار «إنشاء حساب» لكل العاملين
