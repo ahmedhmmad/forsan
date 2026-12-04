@@ -78,7 +78,7 @@
         (showGrades ? kpi('amber', F.ICONS.grades, 0, 'بند في إعداد الدرجات', '…', 'kg') : '') +
       '</div>' +
       '<div class="grid cols-2">' +
-        '<div class="card"><h3>الطلاب حسب الجنس</h3>' + donut([{ l: 'ذكور', v: male, c: '#0B5F9B' }, { l: 'إناث', v: female, c: '#F0A04B' }]) + '</div>' +
+        '<div class="card"><h3>الطلاب حسب الجنس</h3>' + donut([{ l: 'ذكور', v: male, c: '#0B5F9B' }, { l: 'إناث', v: female, c: '#F0A04B' }].concat(unknownG ? [{ l: 'غير محدد', v: unknownG, c: '#A9B8C6' }] : [])) + '</div>' +
         '<div class="card"><h3>الطلاب حسب المرحلة</h3>' + bars(byStage) + '</div>' +
       '</div>' +
       '<div class="grid cols-2">' +
