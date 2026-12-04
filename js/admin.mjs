@@ -786,7 +786,7 @@ function showWorkerEditor(editor, worker, refresh) {
     username = field(form, 'account_login', 'اسم المستخدم أو رقم الهوية', 64);
     username.dir = 'ltr';
     username.autocomplete = 'off';
-    add(form, 'p', 'عند إنشاء حساب، تظهر كلمة مرور مؤقتة خاصة بالعامل لتسليمها له. يغيّرها عند أول دخول.');
+    add(form, 'p', 'يستخدم العامل كلمة المرور المؤقتة عند أول دخول، ثم يعيّن كلمة مرور دائمة.');
   } else if (worker?.account_id) {
     add(form, 'p', 'يوجد حساب دخول مرتبط بهذا العامل.');
   }
