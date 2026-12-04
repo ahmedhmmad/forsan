@@ -21,7 +21,7 @@
         '<div class="table-wrap"><table class="t"><thead><tr><th>رقم الهوية (اسم المستخدم)</th><th>الاسم</th><th>الدور</th><th>سجل العامل</th><th></th></tr></thead><tbody>' +
         profiles.map(function (p) {
           var mine = assigns.filter(function (a) { return a.user_id === p.id; });
-          var row = '<tr data-id="' + p.id + '"><td class="num">' + esc(F.shownName(p.email)) + '</td><td><input class="cfg-in u-name" value="' + esc(p.full_name) + '" style="min-width:160px"></td>' +
+          var row = '<tr data-id="' + p.id + '"><td class="num">' + esc(F.shownName(p.email)) + ' <button class="btn sm u-rename" title="تغيير اسم المستخدم" aria-label="تغيير اسم المستخدم">✎</button></td><td><input class="cfg-in u-name" value="' + esc(p.full_name) + '" style="min-width:160px"></td>' +
             '<td><select class="u-role">' + roles.map(function (r) { return opt(r, F.ROLES[r], p.role); }).join('') + '</select></td>' +
             '<td><select class="u-staff">' + opt('', '— بلا ربط —', p.staff_id || '') + d.staff.map(function (s) { return opt(s.id, s.name, p.staff_id || ''); }).join('') + '</select></td>' +
             '<td style="white-space:nowrap"><button class="btn sm primary u-save">حفظ</button> ' + (p.role === 'teacher' ? '<button class="btn sm u-classes">الشعب والمواد <b class="num">' + mine.length + '</b></button>' : '') + '</td></tr>';
@@ -64,6 +64,22 @@
         var id = tr.dataset.id, name = tr.querySelector('.u-name').value, role = tr.querySelector('.u-role').value, staff = tr.querySelector('.u-staff').value;
         if (!name.trim() && staff) { var sp = d.staffById[staff]; if (sp) name = sp.name; }
         sb.rpc('set_user_role', { target: id, new_role: role, new_name: name, new_staff: staff }).then(function (r) { if (r.error) return err(r.error); load(); });
+      } else if (t.closest('.u-rename') && tr) {
+        var pr = profiles.find(function (x) { return x.id === tr.dataset.id; }); if (!pr) return;
+        F.openEditor({
+          title: 'تغيير اسم المستخدم', sub: pr.full_name || F.shownName(pr.email), values: { username: F.shownName(pr.email) },
+          groups: [{ fields: [{ k: 'username', label: 'اسم المستخدم الجديد (رقم الهوية أو حروف إنجليزية وأرقام)', required: true, dir: 'ltr', full: true }] }],
+          onSave: function (v) {
+            var u = v.username.toLowerCase();
+            if (!F.validUser(u)) return { error: 'اسم المستخدم: حروف إنجليزية صغيرة وأرقام ونقطة وشرطة فقط (أو بريد كامل)' };
+            var email = F.toEmail(u); if (email === pr.email) return;
+            return sb.functions.invoke('update-username', { body: { user_id: pr.id, email: email } }).then(function (r) {
+              if (!r.error) { pr.email = email; render(); return; }
+              var res = r.error.context;   // الاستجابة الأصلية تحمل رسالة الدالة بالعربية
+              return (res && res.json ? res.json() : Promise.reject()).then(function (j) { return { error: j.error || r.error.message }; }, function () { return { error: r.error.message }; });
+            });
+          },
+        });
       } else if (t.closest('.u-classes') && tr) { open = open === tr.dataset.id ? null : tr.dataset.id; render(); }
       else if (t.closest('.a-add')) {
         var row = t.closest('tr').previousElementSibling;
