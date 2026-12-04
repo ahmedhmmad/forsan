@@ -37,6 +37,12 @@ Deno.serve(async (req) => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'بريد إلكتروني غير صالح' }, 400);
   if (password.length < 8) return json({ error: 'كلمة المرور 8 أحرف على الأقل' }, 400);
   if (!ROLES.includes(newRole)) return json({ error: 'دور غير صالح' }, 400);
+  // ربط الحساب بسجل عامل (اختياري): من شاشة العاملين
+  const staffId = String(b.staff_id ?? '').trim();
+  if (staffId) {
+    const { data: st } = await caller.from('staff').select('id').eq('id', staffId).maybeSingle();
+    if (!st) return json({ error: 'سجل العامل غير موجود' }, 400);
+  }
 
   // 3) إنشاء الحساب (مفعّل مباشرة) ثم تحديد الدور بنفس دالة الواجهة، بصلاحية المنادي
   const admin = createClient(url, service, { auth: { persistSession: false } });
@@ -46,7 +52,7 @@ Deno.serve(async (req) => {
   if (cErr || !created.user) return json({ error: cErr?.message ?? 'تعذّر إنشاء الحساب' }, 400);
 
   const { error: rErr } = await caller.rpc('set_user_role', {
-    target: created.user.id, new_role: newRole, new_name: fullName, new_staff: '',
+    target: created.user.id, new_role: newRole, new_name: fullName, new_staff: staffId,
   });
   if (rErr) return json({ error: 'أُنشئ الحساب لكن تعذّر تحديد الدور: ' + rErr.message, id: created.user.id }, 500);
 
