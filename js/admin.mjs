@@ -8,6 +8,8 @@ const roles = {
   parent: 'ولي أمر', student: 'طالب',
 };
 const usernameSuffix = '@ahmedhmmad.github.io';
+const workerCategories = { administrative: 'إداري', teacher: 'معلم', support: 'خدمات مساندة' };
+const workerCategory = (worker) => worker.job_category || (worker.is_teacher ? 'teacher' : 'administrative');
 
 function authIdentifier(login) {
   const value = login.trim().toLowerCase();
@@ -29,8 +31,9 @@ const datasets = {
     ],
   },
   teachers: {
-    label: 'المعلمون', singular: 'معلم',
-    fields: [['full_name', 'اسم المعلم', 160, true], ['specialty', 'التخصص', 100], ['phone', 'الهاتف', 32]],
+    label: 'العاملون', singular: 'عامل جديد',
+    fields: [['full_name', 'اسم العامل', 160, true], ['specialty', 'التخصص', 100],
+      ['teaching_subject', 'المادة التي يدرسها', 100], ['job_category', 'تصنيف الوظيفة', 0, true], ['phone', 'الهاتف', 32]],
   },
   attendance: { label: 'الحضور والغياب' },
   staffAttendance: { label: 'دوام الموظفين' },
@@ -122,7 +125,7 @@ async function loadIdentity(session) {
   document.querySelector('#identity').textContent = (profile.display_name || displayIdentifier(session.user.email)) + ' · ' + roles[profile.role];
   const resources = Object.keys(datasets).filter((resource) => allowed(resource));
   status.textContent = profile.role === 'pending'
-    ? 'الحساب بانتظار التفعيل من المدير العام.'
+    ? 'الحساب بانتظار منح الصلاحيات من المدير العام.'
     : resources.length ? '' : 'لم تُمنح صلاحية للوحدات المتاحة بعد.';
   for (const resource of resources) {
     const tab = button(sections, datasets[resource].label, () => openSection(resource));
@@ -177,14 +180,6 @@ function openSection(resource, selectedClass) {
   let filter = '';
   let request = 0;
   let saving = false;
-  if (resource === 'profiles' && profile.role === 'superadmin') {
-    button(tools, 'إنشاء حساب معلّم', () => showTeacherAccountForm(editor, async () => {
-      page = 0;
-      filter = '';
-      search.value = '';
-      await refresh();
-    }));
-  }
   if (resource !== 'profiles' && allowed(resource, true) && !selectedClass) {
     button(tools, 'إضافة ' + schema.singular, () => showEditor());
   }
@@ -199,7 +194,6 @@ function openSection(resource, selectedClass) {
     let query = db.from(resource).select('*', { count: 'exact' });
     query = admissions ? query.order('created_at', { ascending: false }) : query.order(nameKey);
     query = query.order('id');
-    if (resource === 'teachers') query = query.eq('is_teacher', true);
     if (resource === 'students' && selectedClass) {
       query = query.eq('grade', selectedClass.grade).eq('class_name', selectedClass.name).eq('active', true);
     }
@@ -232,7 +226,7 @@ function openSection(resource, selectedClass) {
       for (const [key] of schema.fields) {
         const value = key === 'created_at'
           ? new Date(item[key]).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })
-          : item[key];
+          : key === 'job_category' ? workerCategories[workerCategory(item)] : item[key];
         const cell = add(row, 'td', value || '—');
         if (key === 'phone') cell.dir = 'ltr';
       }
@@ -331,6 +325,10 @@ function openSection(resource, selectedClass) {
 
   async function showEditor(item) {
     if (saving) return;
+    if (resource === 'teachers') {
+      showWorkerEditor(editor, item, refresh);
+      return;
+    }
     editor.replaceChildren();
     let sectionOptions = [];
     if (resource === 'students') {
@@ -385,7 +383,7 @@ function openSection(resource, selectedClass) {
         if (key !== 'superadmin') add(role, 'option', label).value = key;
       }
       role.value = item.role;
-      for (const [key, label] of Object.entries({ students: 'الطلاب', teachers: 'المعلمون' })) {
+      for (const [key, label] of Object.entries({ students: 'الطلاب', teachers: 'العاملون' })) {
         const permission = add(add(form, 'label', 'صلاحية ' + label), 'select');
         permission.name = key;
         for (const [value, text] of [['none', 'بلا صلاحية'], ['read', 'قراءة'], ['write', 'قراءة وتعديل']]) {
@@ -461,19 +459,62 @@ function openSection(resource, selectedClass) {
   refresh();
 }
 
-function showTeacherAccountForm(editor, refresh) {
+function showWorkerEditor(editor, worker, refresh) {
   editor.replaceChildren();
   const form = add(editor, 'form');
-  form.className = 'admin-form';
-  add(form, 'h3', 'إنشاء حساب معلّم');
-  const name = field(form, 'teacher_name', 'اسم المعلّم', 160, true);
-  const username = field(form, 'teacher_login', 'اسم المستخدم أو رقم الهوية', 64, true);
-  username.dir = 'ltr';
-  username.autocomplete = 'off';
-  add(form, 'p', 'كلمة المرور المؤقتة 123456. سلّم المعلّم رمز التفعيل الخاص به بعد الإنشاء.');
+  form.className = 'admin-form admin-editor';
+  add(form, 'h3', worker ? 'تعديل بيانات العامل' : 'إضافة عامل جديد');
+  const name = field(form, 'worker_name', 'اسم العامل', 160, true);
+  name.value = worker?.full_name ?? '';
+  const specialty = field(form, 'specialty', 'التخصص', 100);
+  specialty.value = worker?.specialty ?? '';
+  const category = add(add(form, 'label', 'تصنيف الوظيفة'), 'select');
+  category.required = true;
+  add(category, 'option', 'اختر التصنيف').value = '';
+  for (const [value, label] of Object.entries(workerCategories)) add(category, 'option', label).value = value;
+  category.value = worker ? workerCategory(worker) : '';
+  const subject = field(form, 'subject', 'المادة التي يدرسها', 100);
+  subject.value = worker?.teaching_subject ?? '';
+  const phone = field(form, 'phone', 'الهاتف', 32);
+  phone.value = worker?.phone ?? '';
+  const active = add(add(form, 'label', 'الحالة'), 'select');
+  add(active, 'option', 'نشط').value = 'true';
+  add(active, 'option', 'غير نشط').value = 'false';
+  active.value = String(worker?.active ?? true);
+  let account;
+  let username;
+  if (profile.role === 'superadmin' && !worker?.account_id) {
+    const label = add(form, 'label');
+    account = add(label, 'input');
+    account.type = 'checkbox';
+    label.append(' إنشاء حساب دخول');
+    username = field(form, 'account_login', 'اسم المستخدم أو رقم الهوية', 64);
+    username.dir = 'ltr';
+    username.autocomplete = 'off';
+    add(form, 'p', 'عند إنشاء حساب، يبدأ العامل بكلمة المرور المؤقتة 123456 ورمز تفعيل خاص، ثم يعيّن كلمة المرور الدائمة.');
+  } else if (worker?.account_id) {
+    add(form, 'p', 'يوجد حساب دخول مرتبط بهذا العامل.');
+  }
+
+  function sync() {
+    subject.disabled = category.value !== 'teacher';
+    subject.parentElement.hidden = subject.disabled;
+    if (account) {
+      account.disabled = active.value !== 'true';
+      if (account.disabled) account.checked = false;
+      username.disabled = !account.checked;
+      username.required = account.checked;
+      username.parentElement.hidden = username.disabled;
+    }
+  }
+  category.addEventListener('change', sync);
+  active.addEventListener('change', sync);
+  account?.addEventListener('change', sync);
+  sync();
+
   const actions = add(form, 'div');
   actions.className = 'admin-toolbar';
-  const save = add(actions, 'button', 'إنشاء الحساب');
+  const save = add(actions, 'button', 'حفظ العامل');
   save.type = 'submit';
   const cancel = button(actions, 'إلغاء', () => editor.replaceChildren());
   const message = add(form, 'p');
@@ -485,32 +526,36 @@ function showTeacherAccountForm(editor, refresh) {
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const alias = username.value.includes('@') ? '' : authIdentifier(username.value);
-    if (!alias || !name.value.trim()) {
-      message.textContent = 'تحقق من الاسم ومعرّف الحساب.';
+    if (save.disabled) return;
+    const alias = account?.checked && !username.value.includes('@') ? authIdentifier(username.value) : '';
+    if (!name.value.trim() || !category.value || (account?.checked && !alias)) {
+      message.textContent = 'تحقق من الاسم والتصنيف واسم المستخدم.';
       return;
     }
-    code.hidden = true;
-    save.disabled = true;
-    cancel.disabled = true;
+    save.disabled = cancel.disabled = true;
     try {
-      const { data, error } = await db.rpc('create_teacher_account', {
-        p_login: displayIdentifier(alias), p_name: name.value.trim(),
+      const { data, error } = await db.rpc('save_worker', {
+        p_id: worker?.id ?? null, p_name: name.value.trim(), p_specialty: specialty.value.trim(),
+        p_subject: subject.value.trim(), p_category: category.value, p_phone: phone.value.trim(),
+        p_active: active.value === 'true', p_login: alias ? displayIdentifier(alias) : null,
       });
       if (error) {
-        message.textContent = error.code === '23505' ? 'اسم المستخدم أو رقم الهوية مستخدم بالفعل.' : 'تعذّر إنشاء الحساب.';
+        message.textContent = error.code === '23505' ? 'اسم المستخدم أو رقم الهوية مستخدم بالفعل.' : 'تعذّر حفظ بيانات العامل.';
         return;
       }
-      form.reset();
-      message.textContent = 'أُنشئ الحساب. سلّم المعلّم رمز التفعيل التالي على نحو خاص.';
-      code.textContent = data;
-      code.hidden = false;
+      form.querySelectorAll('input, select').forEach((input) => { input.disabled = true; });
+      actions.removeChild(save);
+      cancel.textContent = 'إغلاق';
+      message.textContent = data.activation_code
+        ? 'تم الحفظ. سلّم العامل رمز التفعيل التالي على نحو خاص.'
+        : 'تم حفظ بيانات العامل.';
+      code.textContent = data.activation_code ?? '';
+      code.hidden = !data.activation_code;
       await refresh();
     } catch {
-      message.textContent = 'تعذّر الاتصال. افحص قائمة الحسابات قبل إعادة المحاولة.';
+      message.textContent = 'تعذّر الاتصال. افحص قائمة العاملين قبل إعادة المحاولة.';
     } finally {
-      save.disabled = false;
-      cancel.disabled = false;
+      save.disabled = cancel.disabled = false;
     }
   });
 }
