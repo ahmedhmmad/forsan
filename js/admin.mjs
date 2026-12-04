@@ -608,6 +608,12 @@ async function renderSections(section) {
 }
 
 async function start() {
+  const retiredDemoKeys = /^(?:forsan:(?:access-preview|directory-preview:v1|structure-preview|student-attendance-preview:v1|system-preview:settings|message-preview:(?:templates|log))$|forsan:(?:admin-preview|monthly-preview|exam-preview:v1|settings-preview):)/;
+  try {
+    for (const key of Object.keys(localStorage)) if (retiredDemoKeys.test(key)) localStorage.removeItem(key);
+  } catch {
+    // The live sign-in can proceed when browser storage is restricted.
+  }
   if (!supabaseUrl || !supabasePublicKey) {
     status.textContent = 'يلزم ربط مشروع Supabase الخاص بالمركز لتفعيل الدخول والإدارة.';
     return;
