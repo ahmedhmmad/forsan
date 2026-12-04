@@ -19,7 +19,7 @@
     if (q && Object.keys(q).length) st = { q: '', category: q.category || '', status: q.status || '', flag: q.flag || '' };
     function accountCell(p) {
       var a = accounts[p.id];
-      if (a) return '<td><span class="tag green" title="' + esc(a.email) + '">' + esc(F.ROLES[a.role] || a.role) + '</span> <small class="num">' + esc(a.email) + '</small></td>';
+      if (a) return '<td><span class="tag green" title="' + esc(a.email) + '">' + esc(F.ROLES[a.role] || a.role) + '</span> <small class="num">' + esc(F.shownName(a.email)) + '</small></td>';
       return '<td><button class="btn sm stf-acc" data-id="' + esc(p.id) + '">إنشاء حساب</button></td>';
     }
     function editCell(p) { return '<td><button class="btn sm stf-edit" data-id="' + esc(p.id) + '">تعديل</button></td>';
@@ -61,7 +61,7 @@
         field('f-subject', 'المادة') + field('f-spec', 'التخصص') + field('f-qual', 'المؤهل') +
         field('f-phone', 'الهاتف', 'dir="ltr" inputmode="tel"') + field('f-start', 'بداية العمل', 'type="date" dir="ltr"') +
         '</div><label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="f-acc"> إنشاء حساب دخول لهذا العامل</label>' +
-        '<div class="filters" id="f-acc-box" hidden style="margin:0 0 8px">' + field('f-email', 'البريد الإلكتروني', 'type="email" dir="ltr"') +
+        '<div class="filters" id="f-acc-box" hidden style="margin:0 0 8px">' + field('f-email', 'اسم المستخدم (رقم الهوية)', 'type="text" dir="ltr" autocapitalize="none" spellcheck="false"') +
         field('f-pass', 'كلمة المرور (8 أحرف على الأقل)', 'type="text" minlength="8" dir="ltr" autocomplete="off"') +
         '<label class="field"><span>الدور</span><select id="f-role">' + ACC_ROLES.map(function (r) { return opt(r[0], r[1], 'teacher'); }).join('') + '</select></label></div>' +
         '<button class="btn primary" type="submit" id="f-save">حفظ</button> <button class="btn" type="button" id="f-cancel">إلغاء</button> <span class="save-state" id="f-msg"></span></form>';
@@ -89,7 +89,7 @@
           d.staff.push({ id: row.id, name: row.name, category: row.category, isTeacher: row.is_teacher, job: row.job, specialty: row.specialty, subject: row.subject,
             qualification: row.qualification, phone: row.phone, status: row.status, start: row.start_date || '', end: '', homeroomSectionId: null });
           d.staffById[row.id] = d.staff[d.staff.length - 1];
-          if (wantAcc && !note) accounts[row.id] = { email: F.el('f-email').value.trim().toLowerCase(), role: F.el('f-role').value };
+          if (wantAcc && !note) accounts[row.id] = { email: F.toEmail(F.el('f-email').value), role: F.el('f-role').value };
           F.el('stf-form-box').innerHTML = ''; st.q = ''; st.category = ''; st.status = 'نشط'; F.el('s-q').value = ''; F.el('s-status').value = 'نشط'; view();
           if (note) alert(note);
         }
@@ -98,7 +98,7 @@
           if (r.error) return fail(r.error.message);
           if (!wantAcc) return added();
           msg.textContent = 'جارٍ إنشاء الحساب…';
-          F.S.sb.functions.invoke('create-user', { body: { email: F.el('f-email').value, password: F.el('f-pass').value, full_name: name, role: F.el('f-role').value, staff_id: row.id } }).then(function (r2) {
+          F.S.sb.functions.invoke('create-user', { body: { email: F.toEmail(F.el('f-email').value), password: F.el('f-pass').value, full_name: name, role: F.el('f-role').value, staff_id: row.id } }).then(function (r2) {
             if (!r2.error) return added();
             fnError(r2, function (t) { added('أُضيف العامل لكن تعذّر إنشاء الحساب: ' + t + '\nيمكنك إنشاء حسابه من شاشة المستخدمين وربطه بسجله.'); });
           });
@@ -133,14 +133,14 @@
     }
     function openAccountForm(p) {
       F.el('stf-form-box').innerHTML = '<form class="card" id="acc-form" style="margin-bottom:14px"><h3 style="margin-top:0">إنشاء حساب دخول: ' + esc(p.name) + '</h3><div class="filters" style="margin:0 0 8px">' +
-        field('a-email', 'البريد الإلكتروني', 'type="email" dir="ltr" required') + field('a-pass', 'كلمة المرور (8 أحرف على الأقل)', 'type="text" minlength="8" dir="ltr" autocomplete="off" required') +
+        field('a-email', 'اسم المستخدم (رقم الهوية)', 'type="text" dir="ltr" required autocapitalize="none" spellcheck="false"') + field('a-pass', 'كلمة المرور (8 أحرف على الأقل)', 'type="text" minlength="8" dir="ltr" autocomplete="off" required') +
         '<label class="field"><span>الدور</span><select id="a-role">' + ACC_ROLES.map(function (r) { return opt(r[0], r[1], p.category === 'معلمون' ? 'teacher' : 'registrar'); }).join('') + '</select></label></div>' +
         '<button class="btn primary" type="submit" id="a-save">إنشاء الحساب</button> <button class="btn" type="button" id="a-cancel">إلغاء</button> <span class="save-state" id="a-msg"></span></form>';
       F.el('acc-form').scrollIntoView({ block: 'nearest' }); F.el('a-email').focus();
       F.el('a-cancel').onclick = function () { F.el('stf-form-box').innerHTML = ''; };
       F.el('acc-form').onsubmit = function (e) {
         e.preventDefault();
-        var btn = F.el('a-save'), email = F.el('a-email').value.trim().toLowerCase(), role = F.el('a-role').value; btn.disabled = true; F.el('a-msg').textContent = 'جارٍ الإنشاء…';
+        var btn = F.el('a-save'), email = F.toEmail(F.el('a-email').value), role = F.el('a-role').value; btn.disabled = true; F.el('a-msg').textContent = 'جارٍ الإنشاء…';
         F.S.sb.functions.invoke('create-user', { body: { email: email, password: F.el('a-pass').value, full_name: p.name, role: role, staff_id: p.id } }).then(function (r) {
           if (!r.error) { accounts[p.id] = { email: email, role: role }; F.el('stf-form-box').innerHTML = ''; return view(); }
           fnError(r, function (t) { btn.disabled = false; F.el('a-msg').textContent = ''; alert('تعذّر التنفيذ: ' + t); });

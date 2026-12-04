@@ -122,18 +122,25 @@ window.FG = (function () {
     u.innerHTML = '<div class="who"><b>' + esc(name) + '</b><small>' + esc(ROLES[S.role] || '') + '</small></div><button type="button" class="btn sm" id="logout-btn">تسجيل الخروج</button>';
     el('logout-btn').onclick = function () { S.sb.auth.signOut(); };
   }
+  // اسم المستخدم ⇄ البريد الداخلي. من كتب «@» يُعامل كبريد كامل، وإلا أُضيف نطاق LOGIN_DOMAIN.
+  function toEmail(u) {
+    u = String(u || '').trim().toLowerCase().replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 1632); }).replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 1776); });
+    return u.indexOf('@') > -1 ? u : u + '@' + CFG.LOGIN_DOMAIN;
+  }
+  function shownName(email) { var suf = '@' + CFG.LOGIN_DOMAIN; email = String(email || ''); return email.slice(-suf.length) === suf ? email.slice(0, -suf.length) : email; }
+  function validUser(u) { return /^[a-z0-9._-]+$/.test(u) || /^[^@s]+@[^@s]+.[^@s]+$/.test(u); }
   function resetSession() { S.user = S.profile = S.role = S.data = null; S.assign = []; el('userbar').innerHTML = ''; }
   function showLogin(msg) {
     resetSession(); setAuthMode(true);
     el('app').innerHTML = '<form class="card login" id="login-form"><h2>تسجيل الدخول</h2><p class="save-state">أدخل بيانات حسابك في لوحة إدارة المركز.</p>' +
       (msg ? '<div class="alert">' + esc(msg) + '</div>' : '') +
-      '<label class="field"><span>البريد الإلكتروني</span><input id="lg-email" type="email" autocomplete="username" required dir="ltr"></label>' +
+      '<label class="field"><span>اسم المستخدم</span><input id="lg-email" type="text" autocomplete="username" required dir="ltr" autocapitalize="none" spellcheck="false"></label>' +
       '<label class="field"><span>كلمة المرور</span><input id="lg-pass" type="password" autocomplete="current-password" required dir="ltr"></label>' +
       '<button class="btn primary" type="submit" id="lg-btn">دخول</button></form>';
     el('login-form').onsubmit = function (e) {
       e.preventDefault();
       var btn = el('lg-btn'); btn.disabled = true; btn.textContent = 'جارٍ الدخول…';
-      S.sb.auth.signInWithPassword({ email: el('lg-email').value.trim(), password: el('lg-pass').value }).then(function (r) {
+      S.sb.auth.signInWithPassword({ email: toEmail(el('lg-email').value), password: el('lg-pass').value }).then(function (r) {
         if (r.error || !r.data.session) { showLogin('البريد أو كلمة المرور غير صحيحة'); return; }
         afterLogin(r.data.session);
       }).catch(function () { showLogin('تعذّر الاتصال بالخادم'); });
@@ -177,5 +184,5 @@ window.FG = (function () {
     S.sb.auth.getSession().then(function (r) { if (r.data.session) afterLogin(r.data.session); else showLogin(); });
   }
 
-  return { CFG: CFG, S: S, can: can, ROLES: ROLES, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
+  return { toEmail: toEmail, shownName: shownName, validUser: validUser, CFG: CFG, S: S, can: can, ROLES: ROLES, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
 })();

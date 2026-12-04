@@ -13,7 +13,7 @@
       var roles = ['pending', 'superadmin', 'manager', 'registrar', 'teacher'];
       app.innerHTML = '<div class="page-head"><div><h2>المستخدمون</h2><p>تفعيل الحسابات وتحديد الصلاحيات. الحسابات الجديدة تظهر «بانتظار التفعيل».</p></div><button class="btn primary" id="u-new">+ مستخدم جديد</button></div>' +
         (showNew ? '<form class="card" id="u-form" style="margin-bottom:14px"><div class="filters" style="margin:0 0 8px">' +
-          '<label class="field"><span>البريد الإلكتروني</span><input id="n-email" type="email" required dir="ltr"></label>' +
+          '<label class="field"><span>اسم المستخدم (رقم الهوية)</span><input id="n-email" type="text" required dir="ltr" autocapitalize="none" spellcheck="false"></label>' +
           '<label class="field"><span>الاسم</span><input id="n-name"></label>' +
           '<label class="field"><span>كلمة المرور (8 أحرف على الأقل)</span><input id="n-pass" type="text" minlength="8" required dir="ltr" autocomplete="off"></label>' +
           '<label class="field"><span>الدور</span><select id="n-role">' + roles.filter(function (r) { return r !== 'pending'; }).map(function (r) { return opt(r, F.ROLES[r], 'superadmin'); }).join('') + '</select></label></div>' +
@@ -21,7 +21,7 @@
         '<div class="table-wrap"><table class="t"><thead><tr><th>البريد</th><th>الاسم</th><th>الدور</th><th>سجل العامل</th><th></th></tr></thead><tbody>' +
         profiles.map(function (p) {
           var mine = assigns.filter(function (a) { return a.user_id === p.id; });
-          var row = '<tr data-id="' + p.id + '"><td class="num">' + esc(p.email) + '</td><td><input class="cfg-in u-name" value="' + esc(p.full_name) + '" style="min-width:160px"></td>' +
+          var row = '<tr data-id="' + p.id + '"><td class="num">' + esc(F.shownName(p.email)) + '</td><td><input class="cfg-in u-name" value="' + esc(p.full_name) + '" style="min-width:160px"></td>' +
             '<td><select class="u-role">' + roles.map(function (r) { return opt(r, F.ROLES[r], p.role); }).join('') + '</select></td>' +
             '<td><select class="u-staff">' + opt('', '— بلا ربط —', p.staff_id || '') + d.staff.map(function (s) { return opt(s.id, s.name, p.staff_id || ''); }).join('') + '</select></td>' +
             '<td style="white-space:nowrap"><button class="btn sm primary u-save">حفظ</button> ' + (p.role === 'teacher' ? '<button class="btn sm u-classes">الشعب والمواد <b class="num">' + mine.length + '</b></button>' : '') + '</td></tr>';
@@ -41,7 +41,9 @@
         e.preventDefault();
         var btn = F.el('n-save'), msg = F.el('n-msg'); btn.disabled = true; msg.textContent = 'جارٍ الإنشاء…';
         function fail(text) { btn.disabled = false; msg.textContent = ''; err(text); }
-        sb.functions.invoke('create-user', { body: { email: F.el('n-email').value, full_name: F.el('n-name').value, password: F.el('n-pass').value, role: F.el('n-role').value } }).then(function (r) {
+        var uname = F.el('n-email').value.trim().toLowerCase();
+        if (!F.validUser(uname)) { btn.disabled = false; msg.textContent = ''; return err('اسم المستخدم: حروف إنجليزية صغيرة وأرقام ونقطة وشرطة فقط (أو بريد كامل)'); }
+        sb.functions.invoke('create-user', { body: { email: F.toEmail(uname), full_name: F.el('n-name').value, password: F.el('n-pass').value, role: F.el('n-role').value } }).then(function (r) {
           if (!r.error) { showNew = false; return load(); }
           var res = r.error.context;   // الاستجابة الأصلية تحمل رسالة الدالة بالعربية
           if (res && res.json) res.json().then(function (j) { fail(j.error || r.error.message); }, function () { fail(r.error.message); });
