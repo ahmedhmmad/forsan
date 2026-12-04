@@ -23,6 +23,7 @@ function displayIdentifier(email = '') {
   return email.endsWith(usernameSuffix) ? email.slice(0, -usernameSuffix.length) : email;
 }
 const datasets = {
+  workerHome: { label: 'الرئيسية' },
   overview: { label: 'لوحة الإحصائيات' },
   students: {
     label: 'الطلاب', singular: 'طالب',
@@ -58,6 +59,8 @@ const sections = document.querySelector('#sections');
 const records = document.querySelector('#records');
 const status = document.querySelector('#admin-status');
 const logout = document.querySelector('#logout');
+const sidebar = document.querySelector('.dashboard-sidebar');
+const workerRoles = ['teacher', 'supervisor', 'registrar', 'pending'];
 let db;
 let profile;
 let identityVersion = 0;
@@ -77,6 +80,236 @@ function button(parent, title, action) {
   return control;
 }
 
+const workerIcons = {
+  home: 'M3 11l9-8 9 8M5 9v12h14V9M9 21v-6h6v6',
+  grade: 'M6 3h12v18H6zM9 8h6M9 12h3M9 16l2 2 4-4',
+  cal: 'M3 5h18v16H3zM8 3v4M16 3v4M3 10h18',
+  users: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8M19 8v6M16 11h6',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  go: 'M15 18l-6-6 6-6',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4',
+};
+
+function workerIcon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'tw-i');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', workerIcons[name]);
+  svg.append(path);
+  return svg;
+}
+
+function closeWorkerNav() {
+  document.body.classList.remove('worker-nav-open');
+  records.querySelector('.tw-menu')?.setAttribute('aria-expanded', 'false');
+}
+
+function configureWorkerShell(name) {
+  const active = Boolean(name && allowed('workerHome'));
+  closeWorkerNav();
+  document.body.classList.toggle('worker-shell', active);
+  sidebar.classList.toggle('navy-deco', active);
+  for (const element of document.querySelectorAll('[data-worker-shell]')) element.remove();
+  if (!active) {
+    sidebar.onkeydown = null;
+    workspace.insertBefore(sections, records);
+    return;
+  }
+  sidebar.id = 'worker-sidebar';
+  function attach(parent, element, className) {
+    element.className = className;
+    element.dataset.workerShell = '';
+    parent.append(element);
+  }
+  const close = button(sidebar, '×', () => {
+    closeWorkerNav();
+    records.querySelector('.tw-menu')?.focus();
+  });
+  close.setAttribute('aria-label', 'إغلاق القائمة');
+  attach(sidebar, close, 'tw-close');
+  attach(sidebar, add(sidebar, 'p', 'مراكز العمل'), 'tw-nav-label');
+  sidebar.append(sections);
+  const account = add(sidebar, 'details');
+  attach(sidebar, account, 'tw-user');
+  const summary = add(account, 'summary');
+  add(summary, 'span', Array.from(name)[0]).className = 'tw-av';
+  const details = add(summary, 'span');
+  add(details, 'strong', name);
+  add(details, 'small', roles[profile.role]);
+  button(account, 'تسجيل الخروج', () => logout.click());
+  const scrim = button(workspace, '', () => close.click());
+  scrim.setAttribute('aria-label', 'إغلاق القائمة');
+  scrim.tabIndex = -1;
+  attach(workspace, scrim, 'tw-scrim');
+  sidebar.onkeydown = (event) => {
+    if (event.key === 'Escape' && document.body.classList.contains('worker-nav-open')) close.click();
+  };
+}
+
+function renderWorkerTop(resource) {
+  const top = add(records, 'header');
+  top.className = 'tw-top';
+  const menu = button(top, '', () => {
+    document.body.classList.add('worker-nav-open');
+    menu.setAttribute('aria-expanded', 'true');
+    sidebar.querySelector('.tw-close').focus();
+  });
+  menu.className = 'tw-menu';
+  menu.setAttribute('aria-label', 'فتح القائمة');
+  menu.setAttribute('aria-controls', 'worker-sidebar');
+  menu.setAttribute('aria-expanded', 'false');
+  menu.append(workerIcon('menu'));
+  const title = add(top, 'div');
+  title.className = 'tw-title';
+  add(title, 'b', resource === 'grades' ? 'رصد الدرجات' : datasets[resource].label);
+  add(title, 'small', resource === 'workerHome' ? 'نظرة سريعة على يومك' : roles[profile.role]);
+  const date = add(top, 'div');
+  date.className = 'tw-date';
+  date.append(workerIcon('cal'));
+  add(date, 'span', new Intl.DateTimeFormat('ar-u-nu-latn', {
+    weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo',
+  }).format());
+}
+
+async function renderWorkerHome() {
+  const teacher = profile.role === 'teacher';
+  const name = (profile.display_name || sidebar.querySelector('.tw-user strong').textContent).trim()
+    .replace(/^(أ|د)\s*[.\/]\s*/, '').split(/\s+/);
+  const first = /^(عبد|أبو|ابو)$/.test(name[0]) && name[1] ? name.slice(0, 2).join(' ') : name[0];
+  const element = (parent, tag, className, value) => {
+    const node = add(parent, tag, value);
+    node.className = className;
+    return node;
+  };
+  const icon = (parent, className, key) => element(parent, 'span', className).append(workerIcon(key));
+  const body = element(records, 'div', 'tw-body');
+  const welcome = element(body, 'section', 'tw-welcome navy-deco');
+  const hi = element(welcome, 'div', 'tw-hi');
+  const logo = element(hi, 'img', 'tree-logo');
+  logo.src = 'assets/fursan-mark.svg';
+  logo.alt = '';
+  const greeting = add(hi, 'div');
+  add(greeting, 'p', 'مركز فرسان الغد التعليمي');
+  add(greeting, 'h1', 'أهلًا بك، ' + (teacher ? 'أ. ' : '') + first);
+  element(greeting, 'span', 'tw-wish', teacher ? 'نتمنى لك يومًا دراسيًا موفقًا' : 'نتمنى لك يوم عمل موفقًا');
+  const next = element(welcome, 'div', 'tw-next');
+  add(next, 'span', 'حساب العمل');
+  const role = add(next, 'strong');
+  role.append(workerIcon('users'), roles[profile.role]);
+
+  function panel(parent, className, eyebrow, title) {
+    const block = element(parent, 'section', className);
+    const heading = add(element(block, 'div', 'tw-ph'), 'div');
+    add(heading, 'span', eyebrow);
+    add(heading, 'h2', title);
+    return block;
+  }
+  const modules = Object.keys(datasets).filter((key) => key !== 'workerHome' && allowed(key));
+  if (teacher) {
+    const task = element(body, 'section', 'tw-task');
+    icon(task, 'tw-tico', 'cal');
+    const copy = element(task, 'div', 'tw-copy');
+    element(copy, 'span', 'tw-eye', 'خطوتك التالية');
+    add(copy, 'h2', 'رصد درجات صفوفي');
+    add(copy, 'p', 'اختر الشعبة والمادة وبند التقييم لفتح كشف الرصد.');
+    const action = button(task, 'فتح كشف الرصد', () => openSection('grades'));
+    action.className = 'tw-cta';
+    action.append(workerIcon('go'));
+  }
+  const stats = teacher ? element(body, 'section', 'tw-stats') : null;
+  const grid = teacher ? element(body, 'div', 'tw-grid') : null;
+  const classes = teacher ? panel(grid, 'tw-panel', 'تكليفاتك', 'الشعب المسندة إليك') : null;
+  const itemsPanel = teacher ? panel(grid, 'tw-panel', 'رصد الدرجات', 'بنود التقييم') : null;
+  const quick = panel(body, 'tw-panel tw-quick', 'اختصارات مفيدة', 'إجراءات سريعة');
+  const links = element(quick, 'div', 'tw-links');
+  for (const key of modules) {
+    const shortcut = button(links, '', () => openSection(key));
+    icon(shortcut, 'tw-ico', key === 'grades' ? 'grade' : 'cal');
+    const label = add(shortcut, 'div');
+    add(label, 'strong', key === 'grades' ? 'رصد الدرجات' : datasets[key].label);
+    if (key === 'grades') add(label, 'small', 'اكتب درجات طلاب شعبك');
+    shortcut.append(workerIcon('go'));
+  }
+  if (!modules.length) element(quick, 'p', 'tw-none', 'ستظهر الوحدات هنا بعد إسنادها إلى حسابك.');
+  if (!teacher) return;
+
+  const search = element(records.querySelector('.tw-top'), 'div', 'tw-search');
+  records.querySelector('.tw-date').before(search);
+  const label = add(search, 'label');
+  label.append(workerIcon('search'));
+  const input = add(label, 'input');
+  input.type = 'search';
+  input.id = 'tw-q';
+  input.placeholder = 'ابحث عن شعبة أو مادة أو بند تقييم…';
+  input.setAttribute('aria-label', 'البحث في تكليفات الرصد');
+  input.disabled = true;
+  const loading = element(classes, 'p', 'tw-none', 'جارٍ تحميل التكليفات…');
+  loading.setAttribute('role', 'status');
+  const result = await db.from('grade_items').select('grade,section_name,subject,name,term,school_year')
+    .order('school_year', { ascending: false }).order('term').order('section_name').order('subject').order('name');
+  if (!body.isConnected) return;
+  if (result.error) {
+    loading.textContent = 'تعذّر تحميل تكليفات الرصد.';
+    element(itemsPanel, 'p', 'tw-none', 'أعد فتح الرئيسية للمحاولة مجددًا.');
+    return;
+  }
+  loading.remove();
+  function list(query = '') {
+    const matching = result.data.filter((item) => [
+      item.grade, item.section_name, item.subject, item.name, item.term, item.school_year,
+    ].some((value) => String(value).includes(query)));
+    const groups = new Map(matching.map((item) => [
+      JSON.stringify([item.grade, item.section_name]), [item.grade, item.section_name],
+    ]));
+    stats.replaceChildren();
+    for (const [key, count, title, note] of [
+      ['users', groups.size, 'الشعب', 'الشعب المسندة إلى حسابك'],
+      ['cal', new Set(matching.map((item) => item.subject)).size, 'المواد', 'المواد المسندة إلى حسابك'],
+      ['grade', matching.length, 'بنود التقييم', 'البنود المتاحة للرصد'],
+    ]) {
+      const stat = button(stats, '', () => openSection('grades'));
+      stat.className = 'tw-stat';
+      icon(stat, 'tw-ico', key);
+      const details = add(stat, 'div');
+      add(details, 'strong', count);
+      add(details, 'b', title);
+      add(details, 'small', note);
+    }
+    const day = element(classes, 'ol', 'tw-day');
+    let index = 0;
+    for (const [grade, section] of groups.values()) {
+      const row = add(day, 'li');
+      add(row, 'i', ++index);
+      const description = add(row, 'div');
+      add(description, 'b', section);
+      add(description, 'small', grade);
+    }
+    const itemList = add(itemsPanel, 'div');
+    for (const item of matching.slice(0, 4)) {
+      const preview = element(itemList, 'div', 'tw-review');
+      icon(preview, 'tw-ico', 'grade');
+      const copy = element(preview, 'span', 'tw-rt');
+      add(copy, 'strong', item.name);
+      add(copy, 'small', [item.section_name, item.subject, item.term].join(' · '));
+    }
+    if (!groups.size) {
+      add(day, 'li', query ? 'لا توجد شعب مطابقة.' : 'لا توجد شعب مسندة إلى حسابك.');
+      element(itemList, 'p', 'tw-none', query ? 'لا توجد بنود مطابقة.' : 'لا توجد بنود تقييم مسندة إلى حسابك.');
+    }
+    if (matching.length > 4) button(itemList, 'فتح كشف الرصد لعرض الكل (' + matching.length + ')', () => openSection('grades'));
+  }
+  input.disabled = false;
+  input.addEventListener('input', () => {
+    classes.querySelector('.tw-day').remove();
+    itemsPanel.lastElementChild.remove();
+    list(input.value.trim());
+  });
+  list();
+}
+
 function field(form, key, label, maxLength, required = false) {
   const input = add(add(form, 'label', label), 'input');
   input.name = key;
@@ -90,6 +323,8 @@ function field(form, key, label, maxLength, required = false) {
 }
 
 function allowed(resource, editing = false) {
+  if (resource === 'workerHome') return !editing && workerRoles.includes(profile?.role);
+  if (profile?.role === 'pending') return false;
   if (resource === 'overview') return !editing && ['superadmin', 'manager'].includes(profile?.role);
   if (resource === 'admission_requests') {
     return !editing && ['superadmin', 'manager', 'registrar'].includes(profile?.role);
@@ -106,6 +341,7 @@ async function loadIdentity(session) {
   const version = ++identityVersion;
   ++viewVersion;
   profile = null;
+  configureWorkerShell();
   records.replaceChildren();
   sections.replaceChildren();
   workspace.hidden = true;
@@ -146,14 +382,16 @@ async function loadIdentity(session) {
 
   document.querySelector('#identity').textContent = (profile.display_name || displayIdentifier(session.user.email)) + ' · ' + roles[profile.role];
   const resources = Object.keys(datasets).filter((resource) => allowed(resource));
+  configureWorkerShell(profile.display_name || displayIdentifier(session.user.email));
   status.textContent = profile.role === 'pending'
     ? 'الحساب بانتظار منح الصلاحيات من المدير العام.'
     : resources.length ? '' : 'لم تُمنح صلاحية للوحدات المتاحة بعد.';
   for (const resource of resources) {
     const tab = button(sections, resource === 'grades' && profile.role === 'teacher' ? 'رصد الدرجات' : datasets[resource].label, () => openSection(resource));
     tab.dataset.resource = resource;
+    if (allowed('workerHome')) tab.prepend(workerIcon(resource === 'workerHome' ? 'home' : resource === 'grades' ? 'grade' : 'cal'));
   }
-  if (resources.length) openSection(profile.role === 'teacher' && resources.includes('grades') ? 'grades' : resources[0]);
+  if (resources.length) openSection(resources[0]);
 }
 
 function openSection(resource, selectedClass) {
@@ -165,6 +403,14 @@ function openSection(resource, selectedClass) {
   }
   records.replaceChildren();
   const schema = datasets[resource];
+  if (allowed('workerHome')) {
+    closeWorkerNav();
+    renderWorkerTop(resource);
+    if (resource === 'workerHome') {
+      renderWorkerHome();
+      return;
+    }
+  }
   const section = add(records, 'section');
   section.className = 'period';
   add(section, 'h2', resource === 'grades' && profile.role === 'teacher' ? 'رصد درجات صفوفي' : schema.label);
