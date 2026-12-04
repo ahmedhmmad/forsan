@@ -1,4 +1,4 @@
-import { renderGrades } from './grades.mjs?v=teacher-grades';
+import { renderGrades } from './grades.mjs?v=class-grade-sheet';
 import { renderAttendance, renderStaffAttendance } from './attendance.mjs';
 import { supabaseUrl, supabasePublicKey } from './admin-connection.mjs';
 

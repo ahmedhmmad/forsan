@@ -717,13 +717,15 @@ button:disabled { cursor: default; }
     .tw-stat { padding: 17px; } .tw-panel { padding: 20px; } .tw-ring { width: 90px; height: 90px; } .tw-quick .tw-ph p { display: none; }
 }
 .worker-shell {
-  --bg: #FAF7F0; --surface: #fff; --ink: #5A6070; --head: #13306B; --muted: #7E8494;
-  --line: #ECE6D8; --primary: #13306B; --primary-dark: #0C2152; --primary-soft: #EAEEF6;
-  --gold: #C8A45D; --gold-dark: #9C7C3C; --gold-soft: #F6EFDF; --radius: 16px;
+  --bg: #f2f6f7; --surface: #fff; --ink: #496676; --head: var(--navy); --muted: #53677a;
+  --line: #d7e8ee; --primary: var(--navy); --primary-dark: #142747; --primary-soft: var(--pale);
+  --gold: #8de3f6; --gold-dark: var(--cyan-dark); --gold-soft: var(--pale); --radius: 16px;
   --shadow: 0 1px 2px rgba(19,48,107,.04), 0 6px 20px rgba(19,48,107,.05);
   background: var(--bg); font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
 }
 .worker-shell .dashboard-sidebar { width: 272px; padding: 8px; }
+.worker-shell .navy-deco { background-image: none; }
+.worker-shell .tw-top { background: var(--surface); border-bottom: 1px solid var(--line); }
 .worker-shell .dashboard-main { margin-right: 272px; }
 .worker-shell .dashboard-content { width: 100%; padding: 0; }
 .worker-shell #admin-status:empty { display: none; }
@@ -756,6 +758,8 @@ button:disabled { cursor: default; }
 .tw-overview .home-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); }
 .worker-shell .live-stat-card { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: var(--shadow); }
 .worker-shell .live-stat-card strong { color: var(--primary); }
+.teacher-grade-view .admin-toolbar label[hidden] { display: none; }
+.teacher-grade-view table th { white-space: nowrap; }
 .tw-scrim, .tw-close { display: none; }
 @media (max-width: 1050px) {
   .worker-shell .dashboard-sidebar { position: fixed; transform: translateX(100%); visibility: hidden; transition: transform .25s, visibility .25s; }

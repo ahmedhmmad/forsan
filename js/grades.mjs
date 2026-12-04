@@ -8,27 +8,19 @@ function add(parent, tag, label = '') {
 }
 
 export function renderGrades(root, db, isAdmin) {
-  if (!isAdmin) {
-    root.classList.add('teacher-grade-view');
-    add(root, 'p', 'اختر الشعبة والمادة وبند التقييم لرصد درجات الطلاب المسندين إليك.');
-  }
+  if (!isAdmin) return renderTeacherGradeSheet(root, db);
   const message = add(root, 'p', 'جارٍ تحميل الشعب…');
   message.setAttribute('role', 'status');
   const picker = add(root, 'div');
   picker.className = 'admin-toolbar';
   const grade = add(add(picker, 'label', 'الصف '), 'select');
   const section = add(add(picker, 'label', 'الشعبة '), 'select');
-  const teacherYear = isAdmin ? null : add(add(picker, 'label', 'العام الدراسي'), 'select');
-  const teacherTerm = isAdmin ? null : add(add(picker, 'label', 'الفصل الدراسي'), 'select');
-  const teacherSubject = isAdmin ? null : add(add(picker, 'label', 'المادة'), 'select');
   const assessment = add(add(picker, 'label', 'بند التقييم '), 'select');
   const editor = add(root, 'div');
   const marks = add(root, 'div');
   const report = add(root, 'section');
-  report.hidden = !isAdmin;
   const assignment = add(picker, 'div');
   assignment.className = 'admin-toolbar';
-  assignment.hidden = !isAdmin;
   const reportFilters = add(report, 'form');
   reportFilters.className = 'admin-toolbar';
   const year = add(add(reportFilters, 'label', 'عام الكشف '), 'select');
@@ -115,36 +107,6 @@ export function renderGrades(root, db, isAdmin) {
     add(select, 'option', label).value = value;
   }
 
-  function showTeacherItems() {
-    ++version;
-    marks.replaceChildren();
-    let available = items;
-    for (const [control, key] of [[teacherYear, 'school_year'], [teacherTerm, 'term'], [teacherSubject, 'subject']]) {
-      const previous = control.value;
-      const values = [...new Set(available.map((item) => item[key]))];
-      control.replaceChildren();
-      for (const value of values) option(control, value, value);
-      if (values.includes(previous)) control.value = previous;
-      control.disabled = !values.length;
-      available = available.filter((item) => item[key] === control.value);
-    }
-    assessment.replaceChildren();
-    option(assessment, '', 'اختر بند التقييم');
-    for (const item of available) option(assessment, item.id, item.name + ' / ' + item.max_score);
-    assessment.disabled = !available.length;
-    message.textContent = available.length ? '' : 'لا توجد بنود تقييم مسندة لهذه الشعبة.';
-    if (available.length === 1) {
-      assessment.value = available[0].id;
-      loadScores();
-    }
-  }
-  if (!isAdmin) {
-    for (const filter of [teacherYear, teacherTerm, teacherSubject]) {
-      filter.disabled = true;
-      filter.addEventListener('change', showTeacherItems);
-    }
-  }
-
   async function loadItems(selected) {
     const current = ++version;
     const target = choices[Number(section.value)];
@@ -154,12 +116,6 @@ export function renderGrades(root, db, isAdmin) {
     marks.replaceChildren();
     assessment.replaceChildren();
     assessment.disabled = true;
-    if (!isAdmin) {
-      for (const filter of [teacherYear, teacherTerm, teacherSubject]) {
-        filter.replaceChildren();
-        filter.disabled = true;
-      }
-    }
     if (!target) return;
     const result = await db.from('grade_items').select('*')
       .eq('grade', target.grade).eq('section_name', target.name)
@@ -170,10 +126,6 @@ export function renderGrades(root, db, isAdmin) {
       return;
     }
     items = result.data;
-    if (!isAdmin) {
-      showTeacherItems();
-      return;
-    }
     updateReportFilters(0);
     option(assessment, '', 'اختر بند التقييم');
     for (const item of items) {
@@ -234,17 +186,6 @@ export function renderGrades(root, db, isAdmin) {
     });
   }
 
-  async function loadTeacherScores(itemId) {
-    const result = await db.rpc('teacher_grade_roster', { requested_item: itemId });
-    const data = result.data ?? [];
-    return [
-      { error: result.error, data: data.map((row) => ({ id: row.student_id, full_name: row.full_name })) },
-      { error: result.error, data: data.filter((row) => row.score !== null).map((row) => ({
-        student_id: row.student_id, score: row.score, students: { full_name: row.full_name },
-      })) },
-    ];
-  }
-
   async function renderAssignments(item, revision) {
     const [teachers, assigned] = await Promise.all([
       db.from('profiles').select('id,display_name').eq('role','teacher').order('display_name'),
@@ -299,12 +240,12 @@ export function renderGrades(root, db, isAdmin) {
       return;
     }
     message.textContent = 'جارٍ تحميل كشف الدرجات…';
-    if (isAdmin) renderAssignments(item, current);
-    const [roster, scores] = isAdmin ? await Promise.all([
+    renderAssignments(item, current);
+    const [roster, scores] = await Promise.all([
       db.from('students').select('id,full_name').eq('grade', item.grade)
         .eq('class_name', item.section_name).eq('active', true).order('full_name'),
       db.from('grades').select('student_id,score,students(full_name)').eq('item_id', item.id),
-    ]) : await loadTeacherScores(item.id);
+    ]);
     if (!root.isConnected || current !== version) return;
     if (roster.error || scores.error) {
       message.textContent = 'تعذر تحميل كشف الدرجات.';
@@ -322,7 +263,6 @@ export function renderGrades(root, db, isAdmin) {
       return;
     }
     const form = add(marks, 'form');
-    const progress = isAdmin ? null : add(form, 'p');
     const tableWrap = add(form, 'div');
     tableWrap.className = 'admin-table';
     const table = add(tableWrap, 'table');
@@ -344,12 +284,6 @@ export function renderGrades(root, db, isAdmin) {
       field.setAttribute('aria-label', 'درجة ' + data.name);
       inputs.set(id, field);
     }
-    function updateProgress() {
-      if (!progress) return;
-      const saved = [...students.values()].filter(({ previous }) => previous !== null).length;
-      progress.textContent = 'الدرجات المحفوظة: ' + saved + ' من ' + students.size;
-    }
-    updateProgress();
     const save = add(form, 'button', 'حفظ الدرجات');
     save.type = 'submit';
     form.addEventListener('submit', async (event) => {
@@ -371,7 +305,7 @@ export function renderGrades(root, db, isAdmin) {
         return;
       }
       for (const control of [save, ...inputs.values()]) control.disabled = true;
-      const result = await db.rpc(isAdmin ? 'save_grade_scores' : 'save_teacher_grade_scores', { requested_item: item.id, entries });
+      const result = await db.rpc('save_grade_scores', { requested_item: item.id, entries });
       if (!form.isConnected) return;
       for (const control of [save, ...inputs.values()]) control.disabled = false;
       if (result.error) {
@@ -379,7 +313,6 @@ export function renderGrades(root, db, isAdmin) {
         return;
       }
       for (const entry of entries) students.get(entry.student_id).previous = entry.score;
-      updateProgress();
       if (currentReport || reportStatus.textContent === 'جارٍ تحميل كشف الدرجات…') {
         ++reportVersion;
         clearReport();
@@ -480,7 +413,7 @@ export function renderGrades(root, db, isAdmin) {
   tracking.addEventListener('click', async () => {
     const selected = items.filter((item) => item.school_year === year.value
       && item.term === term.value && item.subject === subject.value);
-    if (!selected.length || !isAdmin) return;
+    if (!selected.length) return;
     const current = ++reportVersion;
     const first = selected[0];
     clearReport();
@@ -667,7 +600,6 @@ export function renderGrades(root, db, isAdmin) {
   const create = add(picker, 'button', 'إضافة بند تقييم');
   create.type = 'button';
   create.disabled = true;
-  create.hidden = !isAdmin;
   assessment.disabled = true;
   create.addEventListener('click', showItemForm);
   section.addEventListener('change', () => {
@@ -675,18 +607,13 @@ export function renderGrades(root, db, isAdmin) {
     loadItems();
   });
   assessment.addEventListener('change', loadScores);
-  const sectionQuery = isAdmin
-    ? db.from('class_sections').select('grade,name').order('sort_order')
-    : db.from('grade_items').select('grade,section_name').order('grade').order('section_name');
-  sectionQuery.then((result) => {
+  db.from('class_sections').select('grade,name').order('sort_order').then((result) => {
     if (!root.isConnected) return;
     if (result.error || !result.data.length) {
-      message.textContent = result.error ? 'تعذر تحميل قائمة الشعب.' : 'لا توجد بنود تقييم مسندة إلى حسابك.';
+      message.textContent = result.error ? 'تعذر تحميل قائمة الشعب.' : 'لا توجد شعب مسجّلة.';
       return;
     }
-    choices = isAdmin ? result.data : [...new Map(result.data.map((row) => [
-      JSON.stringify([row.grade, row.section_name]), { grade: row.grade, name: row.section_name },
-    ])).values()];
+    choices = result.data;
     const labels = ['التمهيدي', 'الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس',
       'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
     for (const code of new Set(choices.map((item) => item.grade))) {
@@ -707,6 +634,158 @@ export function renderGrades(root, db, isAdmin) {
     create.disabled = false;
     loadItems();
   });
+}
+
+async function renderTeacherGradeSheet(root, db) {
+  root.classList.add('teacher-grade-view');
+  const message = add(root, 'p', 'جارٍ تحميل التكليفات…');
+  message.setAttribute('role', 'status');
+  const result = await db.from('grade_items').select('id,grade,section_name,subject,school_year,term,name,max_score')
+    .order('school_year', { ascending: false }).order('term').order('section_name').order('subject').order('name');
+  if (!root.isConnected) return;
+  if (result.error || !result.data.length) {
+    message.textContent = result.error ? 'تعذّر تحميل تكليفات الرصد.' : 'لا توجد بنود تقييم مسندة إلى حسابك.';
+    return;
+  }
+
+  const toolbar = add(root, 'div');
+  toolbar.className = 'admin-toolbar';
+  const controls = [
+    ['العام الدراسي', (item) => item.school_year],
+    ['الفصل', (item) => item.term],
+    ['الشعبة', (item) => JSON.stringify([item.grade, item.section_name])],
+    ['المادة', (item) => item.subject],
+  ].map(([label, key]) => ({ label: add(toolbar, 'label', label), key }));
+  for (const control of controls) control.select = add(control.label, 'select');
+  const save = add(toolbar, 'button', 'حفظ الدرجات');
+  save.type = 'button';
+  save.disabled = true;
+  const sheet = add(root, 'div');
+  sheet.className = 'admin-table';
+  let revision = 0;
+  let selection = [];
+  let dirty = false;
+
+  async function showSheet() {
+    if (dirty && !window.confirm('هل تريد مغادرة الكشف دون حفظ التغييرات؟')) {
+      controls.forEach(({ select }, index) => { select.value = selection[index]; });
+      return;
+    }
+    dirty = false;
+    const current = ++revision;
+    let items = result.data;
+    for (const [index, { label, select, key }] of controls.entries()) {
+      const previous = select.value;
+      const options = new Map(items.map((item) => [key(item), index === 2 ? item.section_name + ' · ' + item.grade : key(item)]));
+      select.replaceChildren();
+      for (const [value, text] of options) add(select, 'option', text).value = value;
+      if (options.has(previous)) select.value = previous;
+      label.hidden = options.size === 1 && (index === 0 || index === 3);
+      items = items.filter((item) => key(item) === select.value);
+    }
+    selection = controls.map(({ select }) => select.value);
+    save.disabled = true;
+    save.onclick = null;
+    sheet.replaceChildren();
+    message.textContent = 'جارٍ تحميل كشف الدرجات…';
+    const results = await Promise.allSettled(items.map((item) => db.rpc('teacher_grade_roster', { requested_item: item.id })));
+    if (!root.isConnected || current !== revision) return;
+    if (results.some((entry) => entry.status === 'rejected' || entry.value.error)) {
+      message.textContent = 'تعذّر تحميل كشف الدرجات. أعد فتح صفحة الرصد للمحاولة.';
+      return;
+    }
+    const rosters = results.map(({ value }) => new Map(value.data.map((row) => [row.student_id, row])));
+    const students = new Map(rosters.flatMap((roster) => [...roster]));
+    if (!students.size) {
+      message.textContent = 'لا يوجد طلاب في هذه الشعبة.';
+      return;
+    }
+    message.textContent = [items[0].section_name, items[0].subject, items[0].term].join(' · ');
+    const table = add(sheet, 'table');
+    table.setAttribute('aria-label', 'كشف رصد الدرجات');
+    const header = add(add(table, 'thead'), 'tr');
+    for (const title of ['م', 'الطالب', ...items.map((item) => item.name + ' (' + item.max_score + ')'),
+      'المجموع (' + items.reduce((total, item) => total + Number(item.max_score), 0) + ')']) {
+      add(header, 'th', title).scope = 'col';
+    }
+    const rows = add(table, 'tbody');
+    const columns = items.map(() => []);
+    let rowNumber = 0;
+    for (const [id, student] of [...students].sort((a, b) => a[1].full_name.localeCompare(b[1].full_name, 'ar'))) {
+      const row = add(rows, 'tr');
+      add(row, 'td', ++rowNumber);
+      add(row, 'th', student.full_name).scope = 'row';
+      const fields = items.flatMap((item, index) => {
+        const cell = add(row, 'td');
+        const grade = rosters[index].get(id);
+        if (!grade) {
+          cell.textContent = '—';
+          return [];
+        }
+        const field = add(cell, 'input');
+        field.type = 'number';
+        field.min = '0';
+        field.max = item.max_score;
+        field.step = '0.01';
+        field.value = grade.score ?? '';
+        field.setAttribute('aria-label', item.name + ' · ' + student.full_name);
+        columns[index].push({ id, field, previous: grade.score == null ? null : Number(grade.score) });
+        return [field];
+      });
+      const total = add(row, 'td');
+      const updateTotal = () => {
+        const scores = fields.filter((field) => field.value !== '' && field.validity.valid).map((field) => field.valueAsNumber);
+        total.textContent = scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) * 100) / 100 : '—';
+      };
+      updateTotal();
+      for (const field of fields) field.addEventListener('input', () => {
+        dirty = true;
+        save.disabled = false;
+        updateTotal();
+      });
+    }
+    save.onclick = async () => {
+      const fields = columns.flat();
+      for (const { field, previous } of fields) {
+        if (!field.reportValidity()) return;
+        if (field.value === '' && previous !== null) {
+          message.textContent = 'أعد إدخال الدرجة المحفوظة أو عدّلها قبل الحفظ.';
+          field.focus();
+          return;
+        }
+      }
+      const changed = columns.flatMap((column, index) => {
+        const edits = column.filter(({ field, previous }) => field.value !== '' && field.valueAsNumber !== previous);
+        return edits.length ? [{ item: items[index], edits }] : [];
+      });
+      if (!changed.length) {
+        dirty = false;
+        save.disabled = true;
+        message.textContent = 'لا توجد تغييرات للحفظ.';
+        return;
+      }
+      const locked = [save, ...controls.map(({ select }) => select), ...fields.map(({ field }) => field)];
+      locked.forEach((control) => { control.disabled = true; });
+      message.textContent = 'جارٍ حفظ الدرجات…';
+      const outcomes = await Promise.allSettled(changed.map(({ item, edits }) => db.rpc('save_teacher_grade_scores', {
+        requested_item: item.id,
+        entries: edits.map(({ id, field, previous }) => ({ student_id: id, score: field.valueAsNumber, previous_score: previous })),
+      })));
+      const failed = [];
+      outcomes.forEach((outcome, index) => {
+        if (outcome.status === 'rejected' || outcome.value.error) failed.push(changed[index].item.name);
+        else for (const edit of changed[index].edits) edit.previous = edit.field.valueAsNumber;
+      });
+      if (!root.isConnected) return;
+      locked.forEach((control) => { control.disabled = false; });
+      dirty = failed.length > 0;
+      save.disabled = !dirty;
+      message.textContent = dirty ? 'تعذّر حفظ بعض الاختبارات: ' + failed.join('، ') : 'تم حفظ الدرجات.';
+    };
+  }
+
+  for (const { select } of controls) select.addEventListener('change', showSheet);
+  await showSheet();
 }
 
 
