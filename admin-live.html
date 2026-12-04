@@ -6,8 +6,8 @@
   <title>الإدارة | مركز فرسان الغد التعليمي</title>
   <link rel="icon" href="assets/fursan-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=sidebar-home">
-  <script type="module" src="js/admin.mjs?v=sidebar-home"></script>
+  <link rel="stylesheet" href="style.css?v=dashboard-20261204">
+  <script type="module" src="js/admin.mjs?v=dashboard-20261204"></script>
 </head>
 <body class="dashboard admin-home admin-inner staff-signin">
   <aside class="dashboard-sidebar" aria-label="التنقل في لوحة الإدارة">
@@ -15,17 +15,11 @@
       <img src="assets/fursan-mark.svg" alt="" width="60" height="60">
       <span class="wordmark"><span>فرسان</span><strong>الغد</strong><small>التعليمي</small></span>
     </a>
-    <nav class="dashboard-nav home-navigation" aria-label="أقسام الإدارة">
-      <a href="admin-live.html" aria-current="page">السجلات الفعلية</a>
-      <a href="index.html">الموقع الرئيسي</a>
-    </nav>
+    <p class="tw-nav-label">مراكز العمل</p>
+    <nav id="sections" class="dashboard-nav" aria-label="الوحدات المتاحة لهذا الحساب"></nav>
   </aside>
   <div class="dashboard-main">
     <main class="dashboard-content">
-      <header class="home-banner admin-page-banner">
-        <div><p class="home-eyebrow">لوحة إدارة المركز</p><h1>إدارة سجلات المركز</h1></div>
-        <span class="home-preview-label">دخول الموظفين</span>
-      </header>
       <section class="signin-shell" id="signin-shell" aria-label="دخول الموظفين">
         <div class="signin-brand-panel">
           <a href="index.html" class="signin-site">الموقع الرئيسي <span aria-hidden="true">↗</span></a>
@@ -53,9 +47,7 @@
       </form>
         </div>
       </section>
-      <section id="workspace" class="period home-access" aria-label="السجلات الفعلية" hidden>
-        <div class="admin-toolbar"><span id="identity"></span><button type="button" id="logout">تسجيل الخروج</button></div>
-        <nav id="sections" class="dashboard-nav" aria-label="الوحدات المتاحة لهذا الحساب"></nav>
+      <section id="workspace" class="period home-access" aria-label="لوحة التحكم" hidden>
         <div id="records"></div>
       </section>
     </main>

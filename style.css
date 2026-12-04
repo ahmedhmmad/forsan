@@ -726,8 +726,7 @@ button:disabled { cursor: default; }
 .worker-shell .dashboard-sidebar { width: 272px; padding: 8px; }
 .worker-shell .dashboard-main { margin-right: 272px; }
 .worker-shell .dashboard-content { width: 100%; padding: 0; }
-.worker-shell .admin-page-banner, .worker-shell #workspace > .admin-toolbar,
-.worker-shell .home-navigation, .worker-shell #admin-status:empty { display: none; }
+.worker-shell #admin-status:empty { display: none; }
 .worker-shell .dashboard-content > #workspace { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .worker-shell #records > .period { margin: 28px 34px; background: white; border-color: var(--line); }
 .worker-shell .dashboard-sidebar .site-brand { margin: 16px 12px 24px; }
@@ -751,6 +750,10 @@ button:disabled { cursor: default; }
 .tw-links strong, .tw-links small { display: block; }
 .tw-links small, .tw-rt small { color: var(--ink); }
 .tw-overview-heading { margin: 22px 0 0; color: var(--head); }
+.tw-overview .tw-welcome { min-height: 142px; padding: 24px 34px; }
+.tw-overview .tw-welcome h1 { color: white; }
+.tw-overview .tw-welcome p { color: #dde3ef; }
+.tw-overview .home-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); }
 .worker-shell .live-stat-card { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: var(--shadow); }
 .worker-shell .live-stat-card strong { color: var(--primary); }
 .tw-scrim, .tw-close { display: none; }
@@ -763,4 +766,5 @@ button:disabled { cursor: default; }
 }
 @media (max-width: 760px) {
   .worker-shell #records > .period { margin: 17px 16px; }
+  .tw-overview .tw-welcome { justify-content: center; padding-inline: 24px; }
 }

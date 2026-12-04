@@ -58,7 +58,6 @@ const workspace = document.querySelector('#workspace');
 const sections = document.querySelector('#sections');
 const records = document.querySelector('#records');
 const status = document.querySelector('#admin-status');
-const logout = document.querySelector('#logout');
 const sidebar = document.querySelector('.dashboard-sidebar');
 const workerRoles = ['teacher', 'supervisor', 'registrar', 'pending'];
 let db;
@@ -115,7 +114,6 @@ function configureWorkerShell(name) {
   for (const element of document.querySelectorAll('[data-worker-shell]')) element.remove();
   if (!active) {
     sidebar.onkeydown = null;
-    workspace.insertBefore(sections, records);
     return;
   }
   sidebar.id = 'worker-sidebar';
@@ -130,8 +128,6 @@ function configureWorkerShell(name) {
   });
   close.setAttribute('aria-label', 'إغلاق القائمة');
   attach(sidebar, close, 'tw-close');
-  attach(sidebar, add(sidebar, 'p', 'مراكز العمل'), 'tw-nav-label');
-  sidebar.append(sections);
   const account = add(sidebar, 'details');
   attach(sidebar, account, 'tw-user');
   const summary = add(account, 'summary');
@@ -141,7 +137,7 @@ function configureWorkerShell(name) {
   add(details, 'small', roles[profile.role]);
   const more = add(summary, 'span', '•••');
   more.setAttribute('aria-hidden', 'true');
-  button(account, 'تسجيل الخروج', () => logout.click());
+  button(account, 'تسجيل الخروج', signOut);
   const scrim = button(workspace, '', () => close.click());
   scrim.setAttribute('aria-label', 'إغلاق القائمة');
   scrim.tabIndex = -1;
@@ -376,13 +372,11 @@ async function loadIdentity(session) {
   if (version !== identityVersion) return;
   profile = result.data;
   workspace.hidden = false;
-  document.querySelector('#identity').textContent = displayIdentifier(session.user.email);
   if (result.error || !profile) {
     status.textContent = 'تعذر تحميل ملف الحساب. تحقق من إعداد قاعدة البيانات.';
     return;
   }
 
-  document.querySelector('#identity').textContent = (profile.display_name || displayIdentifier(session.user.email)) + ' · ' + roles[profile.role];
   const resources = Object.keys(datasets).filter((resource) => allowed(resource));
   configureWorkerShell(profile.display_name || displayIdentifier(session.user.email));
   status.textContent = profile.role === 'pending'
@@ -739,7 +733,7 @@ function openSection(resource, selectedClass) {
 async function renderOverview(section) {
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
   const body = add(section, 'div');
-  body.className = 'tw-body';
+  body.className = 'tw-body tw-overview';
   const banner = add(body, 'section');
   banner.className = 'tw-welcome navy-deco';
   const greeting = add(banner, 'div');
@@ -966,9 +960,7 @@ async function start() {
     }
   });
 
-  document.querySelector('#cancel-password-change').addEventListener('click', () => {
-    logout.click();
-  });
+  document.querySelector('#cancel-password-change').addEventListener('click', signOut);
   passwordChange.addEventListener('submit', async (event) => {
     event.preventDefault();
     const input = passwordChange.elements.nextPassword;
@@ -1028,12 +1020,19 @@ async function start() {
       submit.disabled = false;
     }
   });
-  logout.addEventListener('click', async () => {
-    logout.disabled = true;
+}
+
+async function signOut(event) {
+  const control = event.currentTarget;
+  control.disabled = true;
+  try {
     const result = await db.auth.signOut({ scope: 'local' });
-    logout.disabled = false;
-    if (result.error) status.textContent = 'تعذر تسجيل الخروج. حاول مجددًا.';
-  });
+    if (result.error) throw result.error;
+  } catch {
+    status.textContent = 'تعذر تسجيل الخروج. حاول مجددًا.';
+  } finally {
+    control.disabled = false;
+  }
 }
 
 start().catch(() => {
