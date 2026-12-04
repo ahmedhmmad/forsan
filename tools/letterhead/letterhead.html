@@ -1,43 +1,108 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<!-- مصدر صورة الترويسة assets/letterhead.png. للتحديث: node tools/make-letterhead.mjs -->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<!-- لتوليد صورة الترويسة: node tools/make-letterhead.mjs -->
 <style>
   * { box-sizing: border-box; margin: 0; }
-  html, body { width: 1600px; height: 300px; background: #fff; overflow: hidden;
-    font-family: "IBM Plex Sans Arabic", "Tajawal", "Segoe UI", Tahoma, Arial, sans-serif; }
-  .lh { position: relative; width: 1600px; height: 300px; background: #fff; overflow: hidden; }
-  /* خلفية زخرفية على اليسار */
-  .bg1 { position: absolute; left: -170px; top: -230px; width: 720px; height: 720px; border-radius: 50%;
-    background: radial-gradient(circle at 60% 60%, #4DB8EE 0%, #1B8FD6 55%, #0B5F9B 100%); opacity: .95; }
-  .bg2 { position: absolute; left: 330px; top: -120px; width: 330px; height: 330px; border-radius: 50%;
-    background: #E6F3FC; }
-  .bg3 { position: absolute; left: 90px; top: 150px; width: 190px; height: 190px; border-radius: 50%;
-    border: 18px solid rgba(255,255,255,.35); }
-  .dots { position: absolute; left: 640px; top: 40px; display: grid; grid-template-columns: repeat(6, 10px); gap: 12px; opacity: .5; }
-  .dots i { width: 6px; height: 6px; border-radius: 50%; background: #4DB8EE; display: block; }
-  /* الشريط السفلي */
-  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: linear-gradient(270deg, #0A2E4D 0%, #0B5F9B 40%, #1B8FD6 75%, #4DB8EE 100%); }
-  .bar2 { position: absolute; left: 0; right: 0; bottom: 26px; height: 5px; background: #F0A04B; }
-  /* الشعار والنص (يمين) */
-  .mark { position: absolute; right: 70px; top: 42px; width: 190px; height: 190px; border-radius: 40px; overflow: hidden;
-    box-shadow: 0 10px 30px rgba(11,95,155,.35); border: 6px solid #fff; }
-  .mark img { width: 100%; height: 100%; display: block; object-fit: cover; }
-  .txt { position: absolute; right: 300px; top: 38px; width: 900px; text-align: right; }
-  .en { font-size: 26px; letter-spacing: 6px; font-weight: 600; color: #1B8FD6; direction: ltr; text-align: right; }
-  h1 { font-size: 84px; font-weight: 700; color: #0A2E4D; line-height: 1.25; margin-top: 2px; }
-  .sub { display: flex; gap: 14px; margin-top: 12px; font-size: 28px; font-weight: 500; color: #34495C; }
-  .sub b { color: #F0A04B; font-weight: 700; }
-  .rule { position: absolute; right: 300px; top: 218px; width: 560px; height: 4px; border-radius: 2px;
-    background: linear-gradient(270deg, #1B8FD6, rgba(27,143,214,0)); }
-</style></head>
-<body><div class="lh">
-  <div class="bg1"></div><div class="bg2"></div><div class="bg3"></div>
-  <div class="mark"><img src="../../assets/mark.png" alt=""></div>
-  <div class="txt">
-    <div class="en">FURSAN AL-GHAD EDUCATIONAL CENTER</div>
-    <h1>مركز فرسان الغد التعليمي</h1>
-    <div class="sub"><span>العاشر من رمضان</span><b>•</b><span>الفترة المسائية</span><b>•</b><span>من السبت إلى الأربعاء</span></div>
-  </div>
-  <div class="bar2"></div><div class="bar"></div>
-</div>
-</body></html>
+  html, body {
+    width: 1600px;
+    height: 300px;
+    overflow: hidden;
+    background: #fff;
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  }
+  .letterhead {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    width: 100%;
+    height: 100%;
+    padding: 0 58px 12px;
+    border-top: 7px solid #f2e7dc;
+  }
+  .mark {
+    width: 160px;
+    height: 160px;
+    object-fit: contain;
+  }
+  h1 {
+    color: #19374a;
+    font-size: 69px;
+    line-height: 1.25;
+  }
+  .en {
+    margin-top: 7px;
+    color: #326475;
+    font-size: 23px;
+    font-weight: 600;
+    letter-spacing: 2.5px;
+    direction: ltr;
+    text-align: right;
+  }
+  .details {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-top: 17px;
+    color: #465a63;
+    font-size: 25px;
+  }
+  .details span + span::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-inline-end: 15px;
+    border-radius: 50%;
+    vertical-align: middle;
+    background: #b67853;
+  }
+  .corner, .corner::before, .corner::after {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .corner {
+    background: #edf4f5;
+    clip-path: polygon(0 0, 22% 0, 10% 100%, 0 100%);
+  }
+  .corner::before {
+    content: "";
+    background: #d7e7e9;
+    clip-path: polygon(0 0, 15% 0, 3% 100%, 0 100%);
+  }
+  .corner::after {
+    content: "";
+    background: #d0a184;
+    clip-path: polygon(15% 0, 15.6% 0, 3.6% 100%, 3% 100%);
+  }
+  .rule {
+    position: absolute;
+    inset: auto 58px 16px;
+    height: 4px;
+    background: #326475;
+  }
+  .rule::after {
+    content: "";
+    display: block;
+    width: 160px;
+    height: 100%;
+    background: #b67853;
+  }
+</style>
+</head>
+<body>
+  <header class="letterhead">
+    <div class="corner" aria-hidden="true"></div>
+    <img class="mark" src="../../assets/mark.png" alt="">
+    <div>
+      <h1>مركز فرسان الغد التعليمي</h1>
+      <p class="en" lang="en">FURSAN AL-GHAD EDUCATIONAL CENTER</p>
+      <p class="details"><span>العاشر من رمضان</span><span>الفترة المسائية</span><span>من السبت إلى الأربعاء</span></p>
+    </div>
+    <div class="rule" aria-hidden="true"></div>
+  </header>
+</body>
+</html>
