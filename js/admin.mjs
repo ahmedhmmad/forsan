@@ -24,7 +24,7 @@ function displayIdentifier(email = '') {
 }
 const datasets = {
   workerHome: { label: 'الرئيسية' },
-  overview: { label: 'لوحة الإحصائيات' },
+  overview: { label: 'الرئيسية' },
   students: {
     label: 'الطلاب', singular: 'طالب',
     fields: [
@@ -108,7 +108,7 @@ function closeWorkerNav() {
 }
 
 function configureWorkerShell(name) {
-  const active = Boolean(name && allowed('workerHome'));
+  const active = Boolean(profile);
   closeWorkerNav();
   document.body.classList.toggle('worker-shell', active);
   sidebar.classList.toggle('navy-deco', active);
@@ -139,6 +139,8 @@ function configureWorkerShell(name) {
   const details = add(summary, 'span');
   add(details, 'strong', name);
   add(details, 'small', roles[profile.role]);
+  const more = add(summary, 'span', '•••');
+  more.setAttribute('aria-hidden', 'true');
   button(account, 'تسجيل الخروج', () => logout.click());
   const scrim = button(workspace, '', () => close.click());
   scrim.setAttribute('aria-label', 'إغلاق القائمة');
@@ -164,8 +166,8 @@ function renderWorkerTop(resource) {
   menu.append(workerIcon('menu'));
   const title = add(top, 'div');
   title.className = 'tw-title';
-  add(title, 'b', resource === 'grades' ? 'رصد الدرجات' : datasets[resource].label);
-  add(title, 'small', resource === 'workerHome' ? 'نظرة سريعة على يومك' : roles[profile.role]);
+  add(title, 'b', resource === 'grades' && profile.role === 'teacher' ? 'رصد الدرجات' : datasets[resource]?.label || 'الرئيسية');
+  add(title, 'small', resource === 'workerHome' || resource === 'overview' ? 'نظرة سريعة على يومك' : roles[profile.role]);
   const date = add(top, 'div');
   date.className = 'tw-date';
   date.append(workerIcon('cal'));
@@ -389,9 +391,14 @@ async function loadIdentity(session) {
   for (const resource of resources) {
     const tab = button(sections, resource === 'grades' && profile.role === 'teacher' ? 'رصد الدرجات' : datasets[resource].label, () => openSection(resource));
     tab.dataset.resource = resource;
-    if (allowed('workerHome')) tab.prepend(workerIcon(resource === 'workerHome' ? 'home' : resource === 'grades' ? 'grade' : 'cal'));
+    const icon = {
+      workerHome: 'home', overview: 'home', students: 'users', teachers: 'users',
+      grades: 'grade', profiles: 'users', admission_requests: 'grade',
+    }[resource] || 'cal';
+    tab.prepend(workerIcon(icon));
   }
   if (resources.length) openSection(resources[0]);
+  else renderWorkerTop();
 }
 
 function openSection(resource, selectedClass) {
@@ -403,21 +410,19 @@ function openSection(resource, selectedClass) {
   }
   records.replaceChildren();
   const schema = datasets[resource];
-  if (allowed('workerHome')) {
-    closeWorkerNav();
-    renderWorkerTop(resource);
-    if (resource === 'workerHome') {
-      renderWorkerHome();
-      return;
-    }
+  closeWorkerNav();
+  renderWorkerTop(resource);
+  if (resource === 'workerHome') {
+    renderWorkerHome();
+    return;
+  }
+  if (resource === 'overview') {
+    renderOverview(records);
+    return;
   }
   const section = add(records, 'section');
   section.className = 'period';
   add(section, 'h2', resource === 'grades' && profile.role === 'teacher' ? 'رصد درجات صفوفي' : schema.label);
-  if (resource === 'overview') {
-    renderOverview(section);
-    return;
-  }
   if (resource === 'grades') {
     renderGrades(section, db, profile.role === 'superadmin');
     return;
@@ -733,7 +738,16 @@ function openSection(resource, selectedClass) {
 
 async function renderOverview(section) {
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
-  const grid = add(section, 'div');
+  const body = add(section, 'div');
+  body.className = 'tw-body';
+  const banner = add(body, 'section');
+  banner.className = 'tw-welcome navy-deco';
+  const greeting = add(banner, 'div');
+  add(greeting, 'p', 'مركز فرسان الغد التعليمي');
+  add(greeting, 'h1', 'مرحبًا، ' + sidebar.querySelector('.tw-user strong').textContent);
+  const heading = add(body, 'h2', 'مؤشرات المركز');
+  heading.className = 'tw-overview-heading';
+  const grid = add(body, 'div');
   grid.className = 'home-grid live-statistics';
   const metrics = [
     ['الطلاب النشطون', 'students', () => db.from('students').select('id', { count: 'exact', head: true }).eq('active', true)],

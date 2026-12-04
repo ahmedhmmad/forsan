@@ -740,6 +740,7 @@ button:disabled { cursor: default; }
 .tw-user { margin: auto 0 0; padding: 14px; background: rgba(0,0,0,.16); border-radius: 12px; }
 .tw-user summary { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; }
 .tw-user summary::-webkit-details-marker { display: none; }
+.tw-user summary > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tw-user small { display: block; color: #DDE3EF; }
 .tw-user button { margin-top: 10px; }
 .tw-hi img { flex: none; height: auto; }
@@ -749,6 +750,9 @@ button:disabled { cursor: default; }
 .tw-links button > div { flex: 1; }
 .tw-links strong, .tw-links small { display: block; }
 .tw-links small, .tw-rt small { color: var(--ink); }
+.tw-overview-heading { margin: 22px 0 0; color: var(--head); }
+.worker-shell .live-stat-card { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: var(--shadow); }
+.worker-shell .live-stat-card strong { color: var(--primary); }
 .tw-scrim, .tw-close { display: none; }
 @media (max-width: 1050px) {
   .worker-shell .dashboard-sidebar { position: fixed; transform: translateX(100%); visibility: hidden; transition: transform .25s, visibility .25s; }
