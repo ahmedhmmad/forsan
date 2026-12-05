@@ -329,12 +329,12 @@
     var sb = F.S.sb;
     var p = !cloud() ? Promise.resolve() : Promise.all([
       fetchAll(function () { return sb.from('teacher_classes').select('user_id,section_id,subject').order('user_id').order('section_id').order('subject'); }),
-      sb.from('profiles').select('id,name,email'),
+      sb.from('profiles').select('id,full_name,email'),
       fetchAll(function () { return sb.from('grades').select('item_id,student_id,subject,updated_by,updated_at').order('item_id').order('student_id').order('subject'); })
     ]).then(function (r) {
       if (r[1].error) throw new Error(r[1].error.message);
       GS.assigns = r[0]; GS.grades = r[2]; GS.names = {};
-      (r[1].data || []).forEach(function (x) { GS.names[x.id] = x.name || F.shownName(x.email) || '—'; });
+      (r[1].data || []).forEach(function (x) { GS.names[x.id] = x.full_name || F.shownName(x.email) || '—'; });
     });
     ensureItems().then(function () { return p; }).then(function () { GS.error = ''; GS.at = new Date(); }).catch(function (e) { GS.error = e.message || String(e); })
       .then(function () { GS.busy = false; GS.loaded = true; if (box.isConnected) renderStatus(box); });
