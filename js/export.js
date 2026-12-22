@@ -13,20 +13,25 @@
 
   // ---------- PDF: صفحة تقرير كاملة تُطبع (اختر «حفظ بصيغة PDF» من نافذة الطباعة) ----------
   F.exportPdf = function (title, rows) {
-    var old = document.getElementById('print-report'); if (old) old.remove();
-    var head = rows[0], body = rows.slice(1), div = document.createElement('div');
-    div.id = 'print-report';
-    div.innerHTML = '<img class="pr-lh" src="' + LH + '" alt="مركز فرسان الغد التعليمي">' +
-      '<h2 class="pr-title">' + esc(title) + '</h2><p class="pr-meta">' + esc(metaLine(body.length)) + '</p>' +
+    var head = rows[0], body = rows.slice(1);
+    F.printReport(title, '<p class="pr-meta">' + esc(metaLine(body.length)) + '</p>' +
       '<table class="pr-t"><thead><tr class="pr-gap"><th colspan="' + (head.length + 1) + '"></th></tr><tr><th>#</th>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      body.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (c) { return '<td>' + esc(c == null ? '' : c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody><tfoot><tr class="pr-gap"><td colspan="' + (head.length + 1) + '"></td></tr></tfoot></table>';
+      body.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (c) { return '<td>' + esc(c == null ? '' : c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody><tfoot><tr class="pr-gap"><td colspan="' + (head.length + 1) + '"></td></tr></tfoot></table>');
+  };
+  // يطبع html وحده تحت الترويسة والعنوان. o: { cls: صنف CSS، file: اسم الملف المقترح، prepare(div): قبل الطباعة }
+  F.printReport = function (title, html, o) {
+    o = o || {};
+    var old = document.getElementById('print-report'); if (old) old.remove();
+    var div = document.createElement('div');
+    div.id = 'print-report'; div.className = o.cls || '';
+    div.innerHTML = '<img class="pr-lh" src="' + LH + '" alt="مركز فرسان الغد التعليمي"><h2 class="pr-title">' + esc(title) + '</h2>' + html;
     document.body.appendChild(div);
     document.body.classList.add('printing-report');
-    var oldTitle = document.title; document.title = title + ' - ' + stampName();
+    var oldTitle = document.title; document.title = (o.file || title) + ' - ' + stampName();
     function done() { document.body.classList.remove('printing-report'); div.remove(); document.title = oldTitle; }
     window.addEventListener('afterprint', done, { once: true });
     var img = div.querySelector('img');
-    function go() { setTimeout(function () { window.print(); }, 50); }
+    function go() { if (o.prepare) o.prepare(div); setTimeout(function () { window.print(); }, 50); }
     if (img.complete) go(); else { img.onload = go; img.onerror = go; }
   };
 

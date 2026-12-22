@@ -8,27 +8,62 @@ window.FG = (function () {
     ['staff', 'العاملون', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.8 0 4.6 1.8 4.6 4.5"/>'],
     ['grades', 'الدرجات', '<path d="M5 3h11l4 4v14H5z"/><path d="M15 3v5h5"/><path d="M8.5 13l2 2 4-4.5"/><path d="M8.5 18h7"/>'],
     ['reports', 'التقارير', '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12.5 16V8M17 16v-6"/>'],
+    ['supervision', 'الإشراف', '<path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="M8.5 14l2.3 2.3 4.7-5"/>'],
+    ['myeval', 'تقييمي', '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/>'],
     ['users', 'المستخدمون', '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/>'],
     ['settings', 'الإعدادات', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
   ];
-  var ROLES = { superadmin: 'مدير عام', manager: 'مدير', registrar: 'سكرتارية', teacher: 'معلم', pending: 'بانتظار التفعيل' };
+  var ROLES = { superadmin: 'مدير عام', manager: 'مدير', registrar: 'سكرتارية', teacher: 'معلم', supervisor: 'مشرف تربوي', pending: 'بانتظار التفعيل' };
   // الشاشات المتاحة لكل دور. هذا للعرض فقط؛ الحماية الفعلية سياسات RLS في supabase/*.sql
   var ACCESS = {
-    home: ['superadmin', 'manager', 'registrar', 'teacher'],
-    students: ['superadmin', 'manager', 'registrar'],
-    staff: ['superadmin', 'manager', 'registrar'],
+    home: ['superadmin', 'manager', 'registrar', 'teacher', 'supervisor'],
+    students: ['superadmin', 'manager', 'registrar', 'supervisor'],
+    staff: ['superadmin', 'manager', 'registrar', 'supervisor'],
     grades: ['superadmin', 'manager', 'teacher'],
     reports: ['superadmin', 'manager'],   // ومثلها رؤية ملف الطالب الكامل (13_student_details.sql)
+    supervision: ['superadmin', 'manager', 'supervisor'],   // المشرف يكتب، والمدير يعتمد وينشر (15_supervision.sql)
+    myeval: ['teacher'],
     users: ['superadmin'],
     settings: ['superadmin'],
   };
   var ICONS = {
     students: NAV[1][2], staff: NAV[2][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
     teacher: '<path d="M3 4h18v12H3z"/><path d="M8 20h8M12 16v4"/><circle cx="9" cy="9" r="1.6"/><path d="M13 8.5h5M13 12h4"/>',
-    grades: NAV[3][2],
+    grades: NAV[3][2], visits: NAV[5][2],
   };
-  var S = { data: null, pages: {}, current: null, sb: null, user: null, role: null, profile: null, assign: [], local: false };
-  function can(page) { return !!S.role && (ACCESS[page] || []).indexOf(S.role) > -1; }
+  var S = { data: null, pages: {}, current: null, sb: null, user: null, role: null, roles: [], profile: null, assign: [], local: false };
+  function allows(role, page) { return (ACCESS[page] || []).indexOf(role) > -1; }
+  function can(page) { return !!S.role && allows(S.role, page); }
+  // لمن له أكثر من دور (profiles.extra_roles): يعمل بدور واحد في كل مرة هو S.role، وكل أدواره في S.roles.
+  // القائمة تعرض شاشات كل الأدوار، وفتح شاشة ليست للدور الحالي ينقله تلقائيًا إلى الدور الذي يملكها.
+  function roleFor(page) { return can(page) ? S.role : S.roles.filter(function (r) { return allows(r, page); })[0] || null; }
+  var ROLE_KEY = 'fursan.role', savers = [];   // savers: {save, drop} من الشاشات ذات الحفظ التلقائي، تُستدعى قبل تبديل الدور
+  function remember(role) { try { if (role) sessionStorage.setItem(ROLE_KEY, role); else sessionStorage.removeItem(ROLE_KEY); } catch (e) { /* التخزين ممنوع: يبدأ بالدور الأساسي */ } }
+  function remembered() { try { return sessionStorage.getItem(ROLE_KEY); } catch (e) { return null; } }
+  // إعادة تحميل كاملة كي لا تبقى بيانات الدور السابق في أي شاشة
+  function switchRole(role) {
+    if (S.switching) return;
+    S.switching = true;
+    Promise.all(savers.map(function (x) { return x.save(); })).then(function (r) {
+      if (r.indexOf(false) > -1) {
+        if (!confirm('لم يُحفظ آخر تعديل. الانتقال الآن يفقده. هل تريد المتابعة؟')) {
+          S.switching = false; history.replaceState(null, '', S.hash || '#/home'); renderUser(); renderNav(S.current); return;
+        }
+        savers.forEach(function (x) { x.drop(); });
+      }
+      remember(role);
+      if (!allows(role, parseHash().page)) history.replaceState(null, '', '#/home');
+      location.reload();
+    });
+  }
+  // الدور الإضافي يُرسل مع طلبات البيانات فقط، وmy_role() في القاعدة تتحقق أنه ممنوح فعلًا (01_foundation.sql)
+  function roleFetch(input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || String(input);
+    if (S.profile && S.role !== S.profile.role && url.indexOf('/rest/v1/') > -1) {
+      init = Object.assign({}, init); init.headers = new Headers(init.headers || (input && input.headers) || {}); init.headers.set('x-act-role', S.role);
+    }
+    return fetch(input, init);
+  }
 
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(v) { return '<span class="num">' + Number(v).toLocaleString('en-US') + '</span>'; }
@@ -73,7 +108,7 @@ window.FG = (function () {
     return Promise.all([
       q.from('sections').select('*').order('sort'),
       teacher ? q.rpc('my_students') : q.from('students').select('*').order('name').range(0, 4999),
-      teacher ? Promise.resolve({ data: [] }) : q.from('staff').select('*').order('name').range(0, 999),
+      teacher ? Promise.resolve({ data: [] }) : S.role === 'supervisor' ? q.rpc('supervisor_staff') : q.from('staff').select('*').order('name').range(0, 999),
       teacher ? q.from('teacher_classes').select('section_id,subject').eq('user_id', S.user.id) : Promise.resolve({ data: [] }),
     ]).then(function (r) {
       S.assign = rows(r[3]);
@@ -102,13 +137,15 @@ window.FG = (function () {
     location.hash = '#/' + page + qs;
   }
   function renderNav(cur) {
-    el('nav').innerHTML = NAV.filter(function (x) { return can(x[0]); }).map(function (x) {
+    el('nav').innerHTML = NAV.filter(function (x) { return !!roleFor(x[0]); }).map(function (x) {
       return '<a href="#/' + x[0] + '"' + (x[0] === cur ? ' aria-current="page"' : '') + '>' + svg(x[2], 22) + '<span>' + x[1] + '</span></a>';
     }).join('');
   }
   function route() {
     if (!S.role || S.role === 'pending' || S.mustChange) return;   // قبل الدخول تتولى الشاشة showLogin/showPending
-    var r = parseHash(), page = S.pages[r.page] ? r.page : 'home';
+    var r = parseHash(), page = S.pages[r.page] ? r.page : 'home', role = roleFor(page);
+    if (role && role !== S.role) return switchRole(role);
+    S.hash = location.hash;
     S.current = page; renderNav(page); document.body.classList.remove('nav-open');
     var app = el('app'); app.onclick = null;
     if (!S.data) { app.innerHTML = '<div class="loading">جارٍ تحميل البيانات…</div>'; return; }
@@ -124,9 +161,11 @@ window.FG = (function () {
     var u = el('userbar'); if (!u) return;
     if (S.local) { u.innerHTML = '<span class="side-note">وضع محلي تجريبي: بلا تسجيل دخول، والدرجات تُحفظ في هذا المتصفح فقط.</span>'; return; }
     var name = (S.profile && S.profile.full_name) || (S.user && shownName(S.user.email)) || '';
-    u.innerHTML = '<div class="who"><b>' + esc(name) + '</b><small>' + esc(ROLES[S.role] || '') + '</small></div><button type="button" class="btn sm" id="pw-open">كلمة المرور</button> <button type="button" class="btn sm" id="logout-btn">تسجيل الخروج</button>';
+    var roleHtml = S.roles.length > 1 && !S.mustChange ? '<label class="role-pick"><small>تعمل الآن بصفة</small><select id="role-sel">' + S.roles.map(function (r) { return '<option value="' + r + '"' + (r === S.role ? ' selected' : '') + '>' + esc(ROLES[r]) + '</option>'; }).join('') + '</select></label>' : '<small>' + esc(ROLES[S.role] || '') + '</small>';
+    u.innerHTML = '<div class="who"><b>' + esc(name) + '</b>' + roleHtml + '</div><button type="button" class="btn sm" id="pw-open">كلمة المرور</button> <button type="button" class="btn sm" id="logout-btn">تسجيل الخروج</button>';
     el('logout-btn').onclick = function () { S.sb.auth.signOut(); };
     el('pw-open').onclick = function () { showChangePassword(false); };
+    if (el('role-sel')) el('role-sel').onchange = function () { switchRole(this.value); };
   }
   // اسم المستخدم ⇄ البريد الداخلي. من كتب «@» يُعامل كبريد كامل، وإلا أُضيف نطاق LOGIN_DOMAIN.
   // قيمة احتياطية: لو بقيت نسخة قديمة من config.js في ذاكرة المتصفح بلا LOGIN_DOMAIN
@@ -137,7 +176,7 @@ window.FG = (function () {
   }
   function shownName(email) { var suf = '@' + loginDomain(); email = String(email || ''); return email.slice(-suf.length) === suf ? email.slice(0, -suf.length) : email; }
   function validUser(u) { return /^[a-z0-9._-]+$/.test(u) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u); }
-  function resetSession() { S.mustChange = false; S.user = S.profile = S.role = S.data = null; S.assign = []; el('userbar').innerHTML = ''; }
+  function resetSession() { S.mustChange = false; S.user = S.profile = S.role = S.data = null; S.roles = []; S.assign = []; remember(null); el('userbar').innerHTML = ''; }
   function showLogin(msg) {
     resetSession(); setAuthMode(true);
     el('app').innerHTML = '<form class="card login" id="login-form"><h2>تسجيل الدخول</h2><p class="save-state">أدخل بيانات حسابك في لوحة إدارة المركز.</p>' +
@@ -195,6 +234,9 @@ window.FG = (function () {
     S.sb.from('profiles').select('*').eq('id', S.user.id).single().then(function (r) {
       if (r.error) throw new Error(r.error.message);
       S.profile = r.data; S.role = r.data.role;
+      S.roles = [S.role].concat(S.role === 'pending' ? [] : (r.data.extra_roles || []).filter(function (x) { return x !== r.data.role && ROLES[x]; }));
+      if (S.roles.indexOf(remembered()) > -1) S.role = remembered();
+      S.role = roleFor(parseHash().page) || S.role;
       if (S.profile.must_change_password) return showChangePassword(true);
       if (S.role === 'pending') return showPending();
       return start();
@@ -216,12 +258,12 @@ window.FG = (function () {
     el('menu-btn').onclick = function () { document.body.classList.toggle('nav-open'); };
     el('side-scrim').onclick = function () { document.body.classList.remove('nav-open'); };
     window.addEventListener('hashchange', route);
-    if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY) { S.local = true; S.role = 'superadmin'; return start(); }
+    if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY) { S.local = true; S.role = 'superadmin'; S.roles = ['superadmin']; return start(); }
     if (!window.supabase) { el('app').innerHTML = '<div class="card empty">تعذّر تحميل مكتبة Supabase (تحقق من الاتصال بالإنترنت).</div>'; return; }
-    S.sb = FG.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+    S.sb = FG.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { global: { fetch: roleFetch } });
     S.sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') showLogin(); });
     S.sb.auth.getSession().then(function (r) { if (r.data.session) afterLogin(r.data.session); else showLogin(); });
   }
 
-  return { toEmail: toEmail, shownName: shownName, validUser: validUser, CFG: CFG, S: S, can: can, ROLES: ROLES, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
+  return { toEmail: toEmail, shownName: shownName, validUser: validUser, CFG: CFG, S: S, can: can, savers: savers, ROLES: ROLES, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
 })();

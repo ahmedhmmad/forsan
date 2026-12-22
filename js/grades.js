@@ -44,7 +44,7 @@
   }
   // كتابة الدرجات إلى Supabase على دفعات (بعد توقف الكتابة 0.6 ثانية)
   function flush() {
-    if (flushing || !Object.keys(pending).length) return;
+    if (flushing || !Object.keys(pending).length) return flushing || Promise.resolve();
     flushing = true;
     var batch = pending; pending = {};
     var ups = [], dels = [];
@@ -52,16 +52,21 @@
     var ops = [];
     if (ups.length) ops.push(F.S.sb.from('grades').upsert(ups, { onConflict: 'item_id,student_id,subject' }));
     dels.forEach(function (x) { ops.push(F.S.sb.from('grades').delete().eq('item_id', x.item_id).eq('student_id', x.student_id).eq('subject', x.subject)); });
-    Promise.all(ops).then(function (rs) {
+    return (flushing = Promise.all(ops).then(function (rs) {
       var err = rs.filter(function (r) { return r.error; })[0];
       if (err) throw new Error(err.error.message);
       status('تم الحفظ', 'ok');
     }).catch(function (e) {
       Object.keys(batch).forEach(function (k) { if (!(k in pending)) pending[k] = batch[k]; });
       status('تعذّر الحفظ: ' + e.message, 'bad');
-    }).then(function () { flushing = false; if (Object.keys(pending).length && !/تعذّر/.test((F.el('save-state') || {}).textContent || '')) saveSoon(); });
+    }).then(function () { flushing = false; if (Object.keys(pending).length && !/تعذّر/.test((F.el('save-state') || {}).textContent || '')) saveSoon(); }));
   }
   window.addEventListener('pagehide', function () { if (cloud()) flush(); });
+  // قبل تبديل الدور: ما كُتب أثناء حفظ جارٍ يُحفظ بعده
+  F.savers.push({
+    save: function () { return flush().then(flush).then(function () { return !Object.keys(pending).length; }); },
+    drop: function () { clearTimeout(timer); pending = {}; },
+  });
   var timer = null;
   function saveSoon() {
     status('جارٍ الحفظ…');

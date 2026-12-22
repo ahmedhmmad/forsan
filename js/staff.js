@@ -3,7 +3,7 @@
   var F = FG, esc = F.esc, n = F.n;
   var st = { q: '', category: '', status: 'نشط', flag: '' };
   var CATS = ['الإدارة', 'معلمون'];
-  var ACC_ROLES = [['teacher', 'معلم'], ['registrar', 'سكرتارية'], ['manager', 'مدير'], ['superadmin', 'مدير عام']];
+  var ACC_ROLES = [['teacher', 'معلم'], ['registrar', 'سكرتارية'], ['supervisor', 'مشرف تربوي'], ['manager', 'مدير'], ['superadmin', 'مدير عام']];
 
   function match(p) {
     if (st.q && F.norm(p.name + ' ' + p.job + ' ' + p.subject).indexOf(F.norm(st.q)) < 0) return false;
@@ -19,7 +19,7 @@
     if (q && Object.keys(q).length) st = { q: '', category: q.category || '', status: q.status || '', flag: q.flag || '' };
     function accountCell(p) {
       var a = accounts[p.id];
-      if (a) return '<td><span class="tag green" title="' + esc(F.shownName(a.email)) + '">' + esc(F.ROLES[a.role] || a.role) + '</span> <small class="num">' + esc(F.shownName(a.email)) + '</small></td>';
+      if (a) return '<td><span class="tag green" title="' + esc(F.shownName(a.email)) + '">' + esc([a.role].concat(a.extra_roles || []).map(function (r) { return F.ROLES[r] || r; }).join(' + ')) + '</span> <small class="num">' + esc(F.shownName(a.email)) + '</small></td>';
       return '<td><button class="btn sm stf-acc" data-id="' + esc(p.id) + '">إنشاء حساب</button></td>';
     }
     function editCell(p) { return '<td><button class="btn sm stf-edit" data-id="' + esc(p.id) + '">' + (canAdd ? 'تعديل' : 'عرض') + '</button></td>';
@@ -174,7 +174,7 @@
         var p = d.staffById[b.dataset.id]; if (!p) return;
         if (b.classList.contains('stf-edit')) openStaffEditor(p); else openAccountForm(p);
       };
-      F.S.sb.from('profiles').select('email,role,staff_id').not('staff_id', 'is', null).then(function (r) {
+      F.S.sb.from('profiles').select('*').not('staff_id', 'is', null).then(function (r) {
         if (r.error) return;   // تعذّر معرفة الحسابات القائمة: ستظهر أزرار «إنشاء حساب» لكل العاملين
         r.data.forEach(function (x) { accounts[x.staff_id] = x; });
         view();

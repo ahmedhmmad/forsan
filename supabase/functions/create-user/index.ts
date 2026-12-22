@@ -7,7 +7,7 @@ const cors = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
-const ROLES = ['pending', 'superadmin', 'manager', 'registrar', 'teacher'];
+const ROLES = ['pending', 'superadmin', 'manager', 'registrar', 'teacher', 'supervisor'];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 

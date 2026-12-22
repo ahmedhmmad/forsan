@@ -67,7 +67,7 @@
     ].filter(function (a) { return a[0] > 0; });
 
     var diffTotal = st.length - plannedTotal;
-    var showGrades = F.can('grades');
+    var showGrades = F.can('grades'), showVisits = F.can('supervision') && !!F.SUP && !F.S.local;
 
     app.innerHTML =
       '<div class="page-head"><div><h2>نظرة عامة</h2><p>إحصاءات المركز للعام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
@@ -76,6 +76,7 @@
         kpi('navy', F.ICONS.sections, d.sections.length, 'شعبة دراسية', 'من KG حتى التوجيهي') +
         kpi('green', F.ICONS.teacher, staffActive.length, 'عاملًا في المركز', 'منهم ' + n(teachers.length) + ' معلمًا ومعلمة') +
         (showGrades ? kpi('amber', F.ICONS.grades, 0, 'بند في إعداد الدرجات', '…', 'kg') : '') +
+        (showVisits ? '<a href="#/supervision" style="text-decoration:none;color:inherit">' + kpi('navy', F.ICONS.visits, 0, 'زيارة إشرافية هذا الشهر', '…', 'kv') + '</a>' : '') +
       '</div>' +
       '<div class="grid cols-2">' +
         '<div class="card"><h3>الطلاب حسب الجنس</h3>' + donut([{ l: 'ذكور', v: male, c: '#0B5F9B' }, { l: 'إناث', v: female, c: '#F0A04B' }].concat(unknownG ? [{ l: 'غير محدد', v: unknownG, c: '#A9B8C6' }] : [])) + '</div>' +
@@ -97,7 +98,8 @@
             '<td>' + (df === 0 ? '<span class="tag green">مطابق</span>' : '<span class="' + (df > 0 ? 'diff-up' : 'diff-dn') + ' num">' + (df > 0 ? '+' : '−') + Math.abs(df) + '</span>') + '</td></tr>';
         }).join('') +
         '</tbody><tfoot><tr><td colspan="3" class="nm">الإجمالي</td><td>' + n(plannedTotal) + '</td><td>' + n(st.length) + '</td><td><span class="' + (diffTotal >= 0 ? 'diff-up' : 'diff-dn') + ' num">' + (diffTotal >= 0 ? '+' : '−') + Math.abs(diffTotal) + '</span></td></tr></tfoot></table></div></div>';
-    if (showGrades && F.gradesCounts) F.gradesCounts().then(function (c) { F.el('kg-v').innerHTML = n(c.items); F.el('kg-s').innerHTML = n(c.scores) + ' درجة مرصودة'; }).catch(function () { F.el('kg-s').textContent = ''; });
+    if (showGrades && F.gradesCounts) F.gradesCounts().then(function (c) { F.el('kg-v').innerHTML = n(c.items); F.el('kg-s').innerHTML = n(c.scores) + ' درجة مرصودة'; }).catch(function () { var s = F.el('kg-s'); if (s) s.textContent = ''; });
+    if (showVisits) F.SUP.counts().then(function (c) { F.el('kv-v').innerHTML = n(c.month); F.el('kv-s').innerHTML = 'لم يُزاروا بعد: ' + n(c.never); }).catch(function () { var s = F.el('kv-s'); if (s) s.textContent = ''; });
     app.querySelectorAll('tr[data-sec]').forEach(function (tr) { tr.onclick = function () { F.go('students', { section: tr.dataset.sec }); }; });
   });
 })();
