@@ -4,6 +4,6 @@ begin;
 
 update public.students set status = 'موقوف' where status = 'غير نشط';
 alter table public.students drop constraint if exists students_status_check;
-alter table public.students add constraint students_status_check check (status in ('نشط', 'موقوف'));
+alter table public.students add constraint students_status_check check (status in ('نشط', 'موقوف', 'مبدئي'));
 
 commit;

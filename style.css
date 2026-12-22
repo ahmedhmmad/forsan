@@ -499,3 +499,17 @@ dialog.ed-dlg { width: min(880px, 96vw); max-height: 92vh; }
     .gs-banner { padding: 15px; align-items: flex-start; }
     .gs-drawer { padding: 20px 16px; }
   }
+
+/* ملف الطالب في البطاقة وشاشة التقارير */
+.stu-file { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+.stu-file h4 { grid-column: 1 / -1; margin: 8px 0 0; padding-bottom: 6px; border-bottom: 2px solid var(--sky-soft); font-size: 15px; color: var(--sky-deep); }
+.stu-file b { overflow-wrap: anywhere; }
+.rp-box { margin-bottom: 14px; }
+.rp-cond { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.rp-cond select, .rp-cond > input { height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.rp-vals { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 130px; overflow-y: auto; }
+.rp-cols { margin-top: 14px; }
+.rp-cols summary { cursor: pointer; font-weight: 700; color: var(--head); }
+.rp-cols fieldset { border: 1px solid var(--line); border-radius: 11px; margin: 10px 0 0; padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.rp-cols legend { color: var(--sky-deep); font-weight: 700; font-size: 13.5px; }
+@media (max-width: 560px) { .stu-file { grid-template-columns: 1fr; } }

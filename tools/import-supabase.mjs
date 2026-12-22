@@ -31,11 +31,11 @@ await upsert('staff', d.staff.map((p) => ({
   id: p.id, name: p.name, category: p.category, is_teacher: p.isTeacher, job: p.job, specialty: p.specialty, subject: p.subject,
   qualification: p.qualification, phone: p.phone, status: p.status, start_date: p.start || null, end_date: p.end || null, homeroom_section_id: p.homeroomSectionId,
 })));
-// الطالب الموقوف من الموقع يبقى موقوفًا بعد إعادة الاستيراد
-const sr = await fetch(`${url}/rest/v1/students?select=id&status=eq.${encodeURIComponent('موقوف')}`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
+// الحالة المعدّلة من الموقع (موقوف/مبدئي) تبقى بعد إعادة الاستيراد
+const sr = await fetch(`${url}/rest/v1/students?select=id,status&status=neq.${encodeURIComponent('نشط')}`, { headers: { apikey: key, Authorization: `Bearer ${key}` } });
 if (!sr.ok) throw new Error(`students: ${sr.status} ${await sr.text()}`);
-const suspended = new Set((await sr.json()).map((s) => s.id));
+const kept = new Map((await sr.json()).map((s) => [s.id, s.status === 'غير نشط' ? 'موقوف' : s.status]));
 
 await upsert('students', d.students.map((s) => ({
-  id: s.id, name: s.name, gender: s.gender, phone: s.phone, status: suspended.has(s.id) || s.status !== 'نشط' ? 'موقوف' : 'نشط', section_id: s.sectionId, section_inferred: !!s.sectionInferred,
+  id: s.id, name: s.name, gender: s.gender, phone: s.phone, status: kept.get(s.id) || (s.status === 'نشط' ? 'نشط' : 'موقوف'), section_id: s.sectionId, section_inferred: !!s.sectionInferred,
 })));

@@ -7,7 +7,9 @@ window.FG = (function () {
     ['students', 'الطلاب', '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v6"/>'],
     ['staff', 'العاملون', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.8 0 4.6 1.8 4.6 4.5"/>'],
     ['grades', 'الدرجات', '<path d="M5 3h11l4 4v14H5z"/><path d="M15 3v5h5"/><path d="M8.5 13l2 2 4-4.5"/><path d="M8.5 18h7"/>'],
+    ['reports', 'التقارير', '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12.5 16V8M17 16v-6"/>'],
     ['users', 'المستخدمون', '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/>'],
+    ['settings', 'الإعدادات', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
   ];
   var ROLES = { superadmin: 'مدير عام', manager: 'مدير', registrar: 'سكرتارية', teacher: 'معلم', pending: 'بانتظار التفعيل' };
   // الشاشات المتاحة لكل دور. هذا للعرض فقط؛ الحماية الفعلية سياسات RLS في supabase/*.sql
@@ -16,7 +18,9 @@ window.FG = (function () {
     students: ['superadmin', 'manager', 'registrar'],
     staff: ['superadmin', 'manager', 'registrar'],
     grades: ['superadmin', 'manager', 'teacher'],
+    reports: ['superadmin', 'manager'],   // ومثلها رؤية ملف الطالب الكامل (13_student_details.sql)
     users: ['superadmin'],
+    settings: ['superadmin'],
   };
   var ICONS = {
     students: NAV[1][2], staff: NAV[2][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
