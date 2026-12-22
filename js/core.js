@@ -55,7 +55,8 @@ window.FG = (function () {
     var secById = {}, staffById = {};
     d.sections.forEach(function (x) { secById[x.id] = x; });
     d.staff.forEach(function (p) { staffById[p.id] = p; });
-    d.students.forEach(function (st) { var x = secById[st.sectionId]; st.section = x ? x.name : ''; st.stage = x ? x.stage : ''; });
+    d.students.forEach(function (st) { if (st.status === 'غير نشط') st.status = 'موقوف';   // الاسم القديم قبل ملف 12
+      var x = secById[st.sectionId]; st.section = x ? x.name : ''; st.stage = x ? x.stage : ''; });
     d.secById = secById; d.staffById = staffById; d.center = CFG.CENTER;
     S.data = d; return d;
   }

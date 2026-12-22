@@ -35,7 +35,7 @@ language sql stable security definer set search_path = '' as $$
     when 'superadmin' then true
     when 'teacher' then exists (
       select 1 from public.teacher_classes tc join public.students s on s.section_id = tc.section_id
-      where tc.user_id = auth.uid() and s.id = stu and tc.subject = subj)
+      where tc.user_id = auth.uid() and s.id = stu and s.status = 'نشط' and tc.subject = subj)
     else false end
 $$;
 revoke all on function public.can_grade(text, text) from public, anon;
@@ -54,11 +54,11 @@ end $$;
 drop trigger if exists grades_check on public.grades;
 create trigger grades_check before insert or update on public.grades for each row execute function public.grades_check();
 
--- طلاب المعلم (بلا هواتف): الشعب المكلّف بها فقط
+-- طلاب المعلم (بلا هواتف): النشطون في الشعب المكلّف بها فقط (الموقوف لا يصل إلى المعلم)
 create or replace function public.my_students() returns table (id text, name text, gender text, status text, section_id text)
 language sql stable security definer set search_path = '' as $$
   select s.id, s.name, s.gender, s.status, s.section_id from public.students s
-  where public.my_role() = 'teacher'
+  where public.my_role() = 'teacher' and s.status = 'نشط'
     and s.section_id in (select tc.section_id from public.teacher_classes tc where tc.user_id = auth.uid())
 $$;
 revoke all on function public.my_students() from public, anon;
