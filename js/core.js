@@ -5,6 +5,7 @@ window.FG = (function () {
   var NAV = [
     ['home', 'الرئيسية', '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],
     ['students', 'الطلاب', '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v6"/>'],
+    ['affairs', 'شؤون الطلاب', '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>'],
     ['staff', 'العاملون', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.8 0 4.6 1.8 4.6 4.5"/>'],
     ['grades', 'الدرجات', '<path d="M5 3h11l4 4v14H5z"/><path d="M15 3v5h5"/><path d="M8.5 13l2 2 4-4.5"/><path d="M8.5 18h7"/>'],
     ['reports', 'التقارير', '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12.5 16V8M17 16v-6"/>'],
@@ -18,6 +19,7 @@ window.FG = (function () {
   var ACCESS = {
     home: ['superadmin', 'manager', 'registrar', 'teacher', 'supervisor'],
     students: ['superadmin', 'manager', 'registrar', 'supervisor'],
+    affairs: ['superadmin', 'manager', 'registrar', 'supervisor'],   // المدير العام والسكرتارية يكتبان ويرسلان، والباقي للاطلاع (16_student_affairs.sql)
     staff: ['superadmin', 'manager', 'registrar', 'supervisor'],
     grades: ['superadmin', 'manager', 'teacher'],
     reports: ['superadmin', 'manager'],   // ومثلها رؤية ملف الطالب الكامل (13_student_details.sql)
@@ -27,9 +29,9 @@ window.FG = (function () {
     settings: ['superadmin'],
   };
   var ICONS = {
-    students: NAV[1][2], staff: NAV[2][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+    students: NAV[1][2], affairs: NAV[2][2], staff: NAV[3][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
     teacher: '<path d="M3 4h18v12H3z"/><path d="M8 20h8M12 16v4"/><circle cx="9" cy="9" r="1.6"/><path d="M13 8.5h5M13 12h4"/>',
-    grades: NAV[3][2], visits: NAV[5][2],
+    grades: NAV[4][2], visits: NAV[6][2],
   };
   var S = { data: null, pages: {}, current: null, sb: null, user: null, role: null, roles: [], profile: null, assign: [], local: false };
   function allows(role, page) { return (ACCESS[page] || []).indexOf(role) > -1; }
@@ -40,17 +42,20 @@ window.FG = (function () {
   var ROLE_KEY = 'fursan.role', savers = [];   // savers: {save, drop} من الشاشات ذات الحفظ التلقائي، تُستدعى قبل تبديل الدور
   function remember(role) { try { if (role) sessionStorage.setItem(ROLE_KEY, role); else sessionStorage.removeItem(ROLE_KEY); } catch (e) { /* التخزين ممنوع: يبدأ بالدور الأساسي */ } }
   function remembered() { try { return sessionStorage.getItem(ROLE_KEY); } catch (e) { return null; } }
+  // يحفظ ما لم يُحفظ قبل ترك الشاشة، وإن تعذّر يسأل. ترجع Promise<bool>: هل نتابع؟
+  function settle() {
+    return Promise.all(savers.map(function (x) { return x.save(); })).then(function (r) {
+      if (r.indexOf(false) < 0) return true;
+      if (!confirm('لم يُحفظ آخر تعديل. الانتقال الآن يفقده. هل تريد المتابعة؟')) return false;
+      savers.forEach(function (x) { x.drop(); }); return true;
+    });
+  }
   // إعادة تحميل كاملة كي لا تبقى بيانات الدور السابق في أي شاشة
   function switchRole(role) {
     if (S.switching) return;
     S.switching = true;
-    Promise.all(savers.map(function (x) { return x.save(); })).then(function (r) {
-      if (r.indexOf(false) > -1) {
-        if (!confirm('لم يُحفظ آخر تعديل. الانتقال الآن يفقده. هل تريد المتابعة؟')) {
-          S.switching = false; history.replaceState(null, '', S.hash || '#/home'); renderUser(); renderNav(S.current); return;
-        }
-        savers.forEach(function (x) { x.drop(); });
-      }
+    settle().then(function (ok) {
+      if (!ok) { S.switching = false; history.replaceState(null, '', S.hash || '#/home'); renderUser(); renderNav(S.current); return; }
       remember(role);
       if (!allows(role, parseHash().page)) history.replaceState(null, '', '#/home');
       location.reload();
@@ -163,8 +168,8 @@ window.FG = (function () {
     var name = (S.profile && S.profile.full_name) || (S.user && shownName(S.user.email)) || '';
     var roleHtml = S.roles.length > 1 && !S.mustChange ? '<label class="role-pick"><small>تعمل الآن بصفة</small><select id="role-sel">' + S.roles.map(function (r) { return '<option value="' + r + '"' + (r === S.role ? ' selected' : '') + '>' + esc(ROLES[r]) + '</option>'; }).join('') + '</select></label>' : '<small>' + esc(ROLES[S.role] || '') + '</small>';
     u.innerHTML = '<div class="who"><b>' + esc(name) + '</b>' + roleHtml + '</div><button type="button" class="btn sm" id="pw-open">كلمة المرور</button> <button type="button" class="btn sm" id="logout-btn">تسجيل الخروج</button>';
-    el('logout-btn').onclick = function () { S.sb.auth.signOut(); };
-    el('pw-open').onclick = function () { showChangePassword(false); };
+    el('logout-btn').onclick = function () { settle().then(function (ok) { if (ok) S.sb.auth.signOut(); }); };
+    el('pw-open').onclick = function () { settle().then(function (ok) { if (ok) showChangePassword(false); }); };
     if (el('role-sel')) el('role-sel').onchange = function () { switchRole(this.value); };
   }
   // اسم المستخدم ⇄ البريد الداخلي. من كتب «@» يُعامل كبريد كامل، وإلا أُضيف نطاق LOGIN_DOMAIN.

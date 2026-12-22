@@ -67,7 +67,7 @@
     ].filter(function (a) { return a[0] > 0; });
 
     var diffTotal = st.length - plannedTotal;
-    var showGrades = F.can('grades'), showVisits = F.can('supervision') && !!F.SUP && !F.S.local;
+    var showGrades = F.can('grades'), showVisits = F.can('supervision') && !!F.SUP && !F.S.local, showAffairs = F.can('affairs') && !F.S.local;
 
     app.innerHTML =
       '<div class="page-head"><div><h2>نظرة عامة</h2><p>إحصاءات المركز للعام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
@@ -75,6 +75,7 @@
         kpi('', F.ICONS.students, total, 'طالب وطالبة', n(male) + ' ذكور · ' + n(female) + ' إناث' + (official !== total ? ' · المعتمد ' + n(official) : '')) +
         kpi('navy', F.ICONS.sections, d.sections.length, 'شعبة دراسية', 'من KG حتى التوجيهي') +
         kpi('green', F.ICONS.teacher, staffActive.length, 'عاملًا في المركز', 'منهم ' + n(teachers.length) + ' معلمًا ومعلمة') +
+        (showAffairs ? '<a href="#/affairs" style="text-decoration:none;color:inherit">' + kpi('', F.ICONS.affairs, 0, 'غائب اليوم', '…', 'ka') + '</a>' : '') +
         (showGrades ? kpi('amber', F.ICONS.grades, 0, 'بند في إعداد الدرجات', '…', 'kg') : '') +
         (showVisits ? '<a href="#/supervision" style="text-decoration:none;color:inherit">' + kpi('navy', F.ICONS.visits, 0, 'زيارة إشرافية هذا الشهر', '…', 'kv') + '</a>' : '') +
       '</div>' +
@@ -100,6 +101,7 @@
         '</tbody><tfoot><tr><td colspan="3" class="nm">الإجمالي</td><td>' + n(plannedTotal) + '</td><td>' + n(st.length) + '</td><td><span class="' + (diffTotal >= 0 ? 'diff-up' : 'diff-dn') + ' num">' + (diffTotal >= 0 ? '+' : '−') + Math.abs(diffTotal) + '</span></td></tr></tfoot></table></div></div>';
     if (showGrades && F.gradesCounts) F.gradesCounts().then(function (c) { F.el('kg-v').innerHTML = n(c.items); F.el('kg-s').innerHTML = n(c.scores) + ' درجة مرصودة'; }).catch(function () { var s = F.el('kg-s'); if (s) s.textContent = ''; });
     if (showVisits) F.SUP.counts().then(function (c) { F.el('kv-v').innerHTML = n(c.month); F.el('kv-s').innerHTML = 'لم يُزاروا بعد: ' + n(c.never); }).catch(function () { var s = F.el('kv-s'); if (s) s.textContent = ''; });
+    if (showAffairs) F.AFF.todayCounts().then(function (c) { F.el('ka-v').innerHTML = c.any ? n(c.absent) : '—'; F.el('ka-s').innerHTML = !c.any ? (c.off ? 'اليوم عطلة أسبوعية' : 'لم يُسجَّل حضور اليوم بعد') : c.missing ? 'شعب لم تُسجَّل: ' + n(c.missing) : 'كل الشعب مسجَّلة'; }).catch(function () { var s = F.el('ka-s'); if (s) { F.el('ka-v').textContent = '—'; s.textContent = ''; } });
     app.querySelectorAll('tr[data-sec]').forEach(function (tr) { tr.onclick = function () { F.go('students', { section: tr.dataset.sec }); }; });
   });
 })();

@@ -3,7 +3,8 @@
   var F = FG, esc = F.esc, LAST = 'fursan-last-backup';
   var LABELS = { sections: 'الشعب', staff: 'العاملون', staff_details: 'تفاصيل العاملين', students: 'الطلاب', student_details: 'ملفات الطلاب',
     profiles: 'المستخدمون', teacher_classes: 'تكليفات المعلمين', grade_items: 'بنود الدرجات', grades: 'الدرجات',
-    visits: 'الزيارات الإشرافية', visit_statements: 'عبارات الزيارات', teacher_evals: 'تقييم المعلمين', supervision_settings: 'إعدادات الإشراف' };
+    visits: 'الزيارات الإشرافية', visit_statements: 'عبارات الزيارات', teacher_evals: 'تقييم المعلمين', supervision_settings: 'إعدادات الإشراف',
+    attendance: 'الحضور والغياب', student_leaves: 'إجازات الطلاب', student_permits: 'أذونات الطلاب', discipline_records: 'المخالفات', wa_templates: 'قوالب الرسائل', wa_messages: 'أرشيف الرسائل' };
   function two(v) { return ('0' + v).slice(-2); }
   function when(iso) { var d = new Date(iso); return isNaN(d) ? 'غير معروف' : d.toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'long', timeStyle: 'short' }); }
 
@@ -13,7 +14,7 @@
     var sb = F.S.sb, last = '';
     try { last = localStorage.getItem(LAST) || ''; } catch (e) { /* التخزين المحلي غير متاح */ }
     app.innerHTML = head +
-      '<div class="card"><h3>تنزيل نسخة احتياطية</h3><p>ملف واحد فيه كل بيانات الموقع: الطلاب والعاملون والشعب والدرجات والتكليفات والمستخدمون. نزّل نسخة قبل أي تعديل على قاعدة البيانات.</p>' +
+      '<div class="card"><h3>تنزيل نسخة احتياطية</h3><p>ملف واحد فيه كل بيانات الموقع: الطلاب والعاملون والشعب والدرجات والحضور والمخالفات والتكليفات والمستخدمون. نزّل نسخة قبل أي تعديل على قاعدة البيانات.</p>' +
       '<p class="save-state">الملف فيه هواتف وأرقام هوية: احفظه في مكان آمن ولا ترسله لأحد. كلمات المرور لا تدخل في النسخة.</p>' +
       '<p class="save-state">آخر تنزيل من هذا الجهاز: <b id="bk-last">' + esc(last ? when(last) : 'لا يوجد') + '</b></p>' +
       '<button type="button" class="btn primary" id="bk-down">تنزيل نسخة احتياطية</button> <span class="save-state" id="bk-msg" role="status"></span></div>' +

@@ -67,6 +67,7 @@
       '<div><span>الجنس</span><b>' + esc(s.gender || '—') + '</b></div><div><span>الحالة</span><b>' + tag(s) + '</b></div>' +
       '<div class="full"><span>هاتف ولي الأمر</span><b>' + F.phoneCell(s.phone) + '</b></div>' +
       '<div class="full"><span>مربية الصف</span><b>' + esc(sec ? (hr ? hr.name : sec.homeroom) : '—') + '</b></div>' +
+      (!F.S.local && F.can('affairs') ? '<div class="full"><a class="btn" id="stu-affairs" href="#/affairs?tab=student&id=' + encodeURIComponent(s.id) + '">الحضور والأذونات والمخالفات</a></div>' : '') +
       (!F.S.local && F.S.role === 'superadmin' ? '<div class="full"><button class="btn primary" id="stu-edit">تعديل بيانات الطالب</button>' +
         (s.status !== 'نشط' ? ' <button class="btn" data-status="نشط">' + (s.status === 'موقوف' ? 'إعادة تفعيل الطالب' : 'تحويل إلى نشط') + '</button>' : '') +
         (s.status !== 'موقوف' ? ' <button class="btn danger" data-status="موقوف">إيقاف الطالب</button>' : '') + '</div>' : '') +
@@ -76,6 +77,7 @@
     dlg.querySelector('.dlg-x').onclick = function () { dlg.close(); };
     dlg.addEventListener('close', function () { dlg.remove(); });
     dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    var af = dlg.querySelector('#stu-affairs'); if (af) af.onclick = function () { dlg.close(); };
     var eb = dlg.querySelector('#stu-edit');
     if (eb) eb.onclick = function () { dlg.close(); openEdit(s); };
     dlg.querySelectorAll('[data-status]').forEach(function (b) { b.onclick = function () { setStatus(s, b.dataset.status, b, function () { dlg.close(); }); }; });
