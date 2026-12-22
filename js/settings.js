@@ -2,7 +2,7 @@
 (function () {
   var F = FG, esc = F.esc, LAST = 'fursan-last-backup';
   var LABELS = { sections: 'الشعب', staff: 'العاملون', staff_details: 'تفاصيل العاملين', students: 'الطلاب', student_details: 'ملفات الطلاب',
-    profiles: 'المستخدمون', teacher_classes: 'تكليفات المعلمين', grade_items: 'بنود الدرجات', grades: 'الدرجات',
+    profiles: 'المستخدمون', user_groups: 'مجموعات الصلاحيات', teacher_classes: 'تكليفات المعلمين', grade_items: 'بنود الدرجات', grades: 'الدرجات',
     visits: 'الزيارات الإشرافية', visit_statements: 'عبارات الزيارات', teacher_evals: 'تقييم المعلمين', supervision_settings: 'إعدادات الإشراف',
     attendance: 'الحضور والغياب', student_leaves: 'إجازات الطلاب', student_permits: 'أذونات الطلاب', discipline_records: 'المخالفات', wa_templates: 'قوالب الرسائل', wa_messages: 'أرشيف الرسائل' };
   function two(v) { return ('0' + v).slice(-2); }

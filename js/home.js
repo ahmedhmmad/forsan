@@ -15,6 +15,13 @@
         return '<a class="card kpi" style="text-decoration:none" href="#/grades?section=' + esc(m.section_id) + '&subject=' + encodeURIComponent(m.subject) + '"><div class="ic">' + F.svg(F.ICONS.grades, 26) + '</div><div><div class="lbl" style="font-size:17px;color:var(--head);font-weight:700">' + esc(sec ? sec.name : m.section_id) + '</div><div class="lbl">' + esc(m.subject) + '</div><div class="sub">' + n(cnt) + ' طالبًا — رصد الدرجات</div></div></a>';
       }).join('') + '</div>' : '<div class="card empty">لم تُكلَّف بأي شعبة أو مادة بعد. تواصل مع الإدارة.</div>');
   }
+  // من لا يطّلع على الطلاب ولا يرصد: روابط الشاشات المتاحة له
+  function welcome(app) {
+    var pages = F.NAV.filter(function (x) { return x[0] !== 'home' && F.can(x[0]); });
+    app.innerHTML = '<div class="page-head"><div><h2>مرحبًا ' + esc((F.S.profile && F.S.profile.full_name) || '') + '</h2><p>العام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
+      (pages.length ? '<div class="grid kpis">' + pages.map(function (x) { return '<a class="card kpi" style="text-decoration:none" href="#/' + x[0] + '"><div class="ic">' + F.svg(x[2], 26) + '</div><div><div class="lbl" style="font-size:17px;color:var(--head);font-weight:700">' + esc(x[1]) + '</div></div></a>'; }).join('') + '</div>' :
+        '<div class="card empty">لا شاشات متاحة لحسابك بعد. تواصل مع الإدارة.</div>');
+  }
   function bars(rows) {
     var max = Math.max.apply(null, rows.map(function (r) { return r[1]; }).concat([1]));
     return '<div class="bars">' + rows.map(function (r) {
@@ -33,7 +40,7 @@
   }
 
   F.register('home', function (app) {
-    if (F.S.role === 'teacher') return teacherHome(app);
+    if (!F.has('students.view')) return F.has('grades.own') ? teacherHome(app) : welcome(app);
     var d = F.S.data, st = d.students.filter(function (s) { return s.status === 'نشط'; });
     var staffActive = d.staff.filter(function (p) { return p.status === 'نشط'; });
     var teachers = staffActive.filter(function (p) { return p.isTeacher; });
@@ -64,18 +71,18 @@
       [noPhone, 'طالبًا بلا رقم هاتف صالح لولي الأمر', 'students', { flag: 'nophone' }],
       [unknownG, 'طالبًا بلا جنس مسجّل', 'students', { flag: 'nogender' }],
       [noHome, 'شعب لم تُربط مربّيتها بسجل عامل', 'staff', {}],
-    ].filter(function (a) { return a[0] > 0; });
+    ].filter(function (a) { return a[0] > 0 && F.can(a[2]); });
 
     var diffTotal = st.length - plannedTotal;
-    var showGrades = F.can('grades'), showVisits = F.can('supervision') && !!F.SUP && !F.S.local, showAffairs = F.can('affairs') && !F.S.local;
+    var showStaff = F.can('staff'), showGrades = F.has('grades.view'), showVisits = F.can('supervision') && !!F.SUP && !F.S.local, showAffairs = F.can('affairs') && !F.S.local;
 
     app.innerHTML =
       '<div class="page-head"><div><h2>نظرة عامة</h2><p>إحصاءات المركز للعام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
       '<div class="grid kpis">' +
         kpi('', F.ICONS.students, total, 'طالب وطالبة', n(male) + ' ذكور · ' + n(female) + ' إناث' + (official !== total ? ' · المعتمد ' + n(official) : '')) +
         kpi('navy', F.ICONS.sections, d.sections.length, 'شعبة دراسية', 'من KG حتى التوجيهي') +
-        kpi('green', F.ICONS.teacher, staffActive.length, 'عاملًا في المركز', 'منهم ' + n(teachers.length) + ' معلمًا ومعلمة') +
-        (showAffairs ? '<a href="#/affairs" style="text-decoration:none;color:inherit">' + kpi('', F.ICONS.affairs, 0, 'غائب اليوم', '…', 'ka') + '</a>' : '') +
+        (showStaff ? kpi('green', F.ICONS.teacher, staffActive.length, 'عاملًا في المركز', 'منهم ' + n(teachers.length) + ' معلمًا ومعلمة') : '') +
+        (showAffairs ? '<a href="#/students?tab=today" style="text-decoration:none;color:inherit">' + kpi('', F.ICONS.affairs, 0, 'غائب اليوم', '…', 'ka') + '</a>' : '') +
         (showGrades ? kpi('amber', F.ICONS.grades, 0, 'بند في إعداد الدرجات', '…', 'kg') : '') +
         (showVisits ? '<a href="#/supervision" style="text-decoration:none;color:inherit">' + kpi('navy', F.ICONS.visits, 0, 'زيارة إشرافية هذا الشهر', '…', 'kv') + '</a>' : '') +
       '</div>' +
@@ -83,8 +90,8 @@
         '<div class="card"><h3>الطلاب حسب الجنس</h3>' + donut([{ l: 'ذكور', v: male, c: '#0B5F9B' }, { l: 'إناث', v: female, c: '#F0A04B' }].concat(unknownG ? [{ l: 'غير محدد', v: unknownG, c: '#A9B8C6' }] : [])) + '</div>' +
         '<div class="card"><h3>الطلاب حسب المرحلة</h3>' + bars(byStage) + '</div>' +
       '</div>' +
-      '<div class="grid cols-2">' +
-        '<div class="card"><h3>العاملون حسب الفئة</h3>' + bars(cats) + '</div>' +
+      '<div class="grid' + (showStaff ? ' cols-2' : '') + '">' +
+        (showStaff ? '<div class="card"><h3>العاملون حسب الفئة</h3>' + bars(cats) + '</div>' : '') +
         '<div class="card"><h3>تنبيهات جودة البيانات</h3><div class="alerts">' +
           (alerts.length ? alerts.map(function (a) {
             return '<a class="alert" href="#/' + a[2] + (Object.keys(a[3]).length ? '?' + Object.keys(a[3]).map(function (k) { return k + '=' + encodeURIComponent(a[3][k]); }).join('&') : '') + '"><b class="num">' + a[0] + '</b><span>' + a[1] + '</span></a>';

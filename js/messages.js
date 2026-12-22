@@ -1,4 +1,4 @@
-// رسائل واتساب لأولياء الأمور (F.MSG): نافذة الإرسال التي تفتحها كل شاشات شؤون الطلاب، وتبويب «الرسائل» (إرسال، أرشيف، قوالب).
+// رسائل واتساب لأولياء الأمور (F.MSG): نافذة الإرسال التي تفتحها كل تبويبات شاشة «الطلاب»، وتبويب «الرسائل» (إرسال، أرشيف، قوالب).
 // الإرسال عبر الدالة send-whatsapp. إن لم تُضبط بعد: زر «فتح في واتساب» لكل ولي أمر، والضغط الأخير على الإرسال بيد المستخدم.
 (function () {
   var F = FG, esc = F.esc, U = F.AFF, M = F.MSG = {}, sb = function () { return F.S.sb; };
@@ -146,7 +146,7 @@
   var VIEWS = [['send', 'رسالة جديدة'], ['archive', 'الأرشيف'], ['templates', 'القوالب']];
   M.tab = function (box, q) {
     var v = VIEWS.some(function (x) { return x[0] === q.view; }) ? q.view : 'send', inner = document.createElement('div');
-    box.innerHTML = '<div class="chips">' + VIEWS.map(function (x) { return '<a class="chip" aria-pressed="' + (x[0] === v) + '" href="#/affairs?tab=messages&view=' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</div>'; box.appendChild(inner);
+    box.innerHTML = '<div class="chips">' + VIEWS.map(function (x) { return '<a class="chip" aria-pressed="' + (x[0] === v) + '" href="#/students?tab=messages&view=' + x[0] + '">' + x[1] + '</a>'; }).join('') + '</div>'; box.appendChild(inner);
     box.dirty = function () { return !!inner.dirty && inner.dirty(); };
     return { send: sendView, archive: archiveView, templates: templatesView }[v](inner);
   };

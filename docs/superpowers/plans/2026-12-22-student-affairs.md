@@ -1,5 +1,7 @@
 # شؤون الطلاب — التصميم وخطة التنفيذ
 
+> **تعديل لاحق (2026-12-22):** طلب صاحب المشروع شاشة واحدة، فدُمجت «شؤون الطلاب» في «الطلاب»: المسار `#/students?tab=…` (والرابط القديم `#/affairs` يُحوَّل)، وتبويب «قائمة الطلاب» أولها، والنافذة المنبثقة صارت صفحة الطالب `tab=student`: بياناته ثم سجله.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** الحضور والغياب، والإجازات، والأذونات، والمخالفات، ورسائل أولياء الأمور، في مكان واحد مترابط، بالاستعانة بـ «أكاديمية الركيزة الثالثة» (`ahmedhmmad/evaluation`، النسخة b515ebf).

@@ -276,6 +276,23 @@ td.num:has(.u-rename) { display: table-cell; text-align: right; }
 .u-extra summary { cursor: pointer; color: var(--sky-deep); }
 .u-extra label { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .u-extra label[hidden] { display: none; }
+.pm-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+.pm-top p { margin: 0; max-width: 70ch; }
+.pm-sum .tag { margin: 2px 0; }
+.pm-n { white-space: nowrap; }
+.pm-dlg .save-state.full { margin: 0; }
+.pm-dlg .pm-say { margin: 0 22px 12px; padding: 9px 14px; font-size: 14px; }
+.pm-dlg .pm-say.bad { background: var(--red-soft); color: var(--red); border-color: #eab9b3; }
+.pm-dlg .ed-foot { align-items: center; flex-wrap: wrap; }
+.pm-dlg .ed-foot .save-state { margin-inline-start: auto; }
+.pm-sec { grid-column: 1 / -1; min-width: 0; margin: 0; padding: 6px 14px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.pm-sec legend { padding: 0 6px; color: var(--sky-deep); font-weight: 700; font-size: 14.5px; }
+.pm-p { display: flex; align-items: center; gap: 10px; padding: 7px 0; cursor: pointer; border-top: 1px solid #EAF1F7; }
+.pm-p:first-of-type { border-top: 0; }
+.pm-p input { width: 18px; height: 18px; flex: none; accent-color: var(--sky-deep); }
+.pm-p span { flex: 1; font-size: 14.5px; }
+.pm-p i { font-style: normal; }
+@media (max-width: 640px) { .pm-top { flex-direction: column; align-items: stretch; } .pm-p { flex-wrap: wrap; } .pm-p span { flex-basis: calc(100% - 40px); } .pm-p i:not(:empty) { margin-inline-start: 28px; } }
 #userbar .btn { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .25); color: #fff; justify-content: center; }
 #userbar .btn:hover { background: rgba(255, 255, 255, .18); }
 table.t select, table.t input.cfg-in { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
@@ -509,7 +526,11 @@ dialog.ed-dlg { width: min(880px, 96vw); max-height: 92vh; }
   }
 
 /* ملف الطالب في البطاقة وشاشة التقارير */
-.stu-file { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+.stu-info, .stu-file { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 18px; margin-top: 14px; }
+.stu-info div > span, .stu-file div > span { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.stu-info div > b, .stu-file div > b { color: var(--head); font-weight: 600; }
+.stu-info b span { font-weight: 600; } .stu-file .full { grid-column: 1 / -1; }
+#stu-file { margin-top: 14px; } .stu-info { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
 .stu-file h4 { grid-column: 1 / -1; margin: 8px 0 0; padding-bottom: 6px; border-bottom: 2px solid var(--sky-soft); font-size: 15px; color: var(--sky-deep); }
 .stu-file b { overflow-wrap: anywhere; }
 .rp-box { margin-bottom: 14px; }
@@ -620,7 +641,7 @@ dialog.ed-dlg { width: min(880px, 96vw); max-height: 92vh; }
 .ss-signs > div { flex: 1; } .ss-signs b, .ss-signs span { display: block; } .ss-signs b { color: var(--head); margin-bottom: .3em; } .ss-signs span { padding: .15em 0; }
 .ss-signs .ss-stamp { color: #9FB4C6; align-self: center; }
 
-/* ===== شؤون الطلاب (js/affairs*.js و js/messages.js) ===== */
+/* ===== شاشة الطلاب: التبويبات وصفحة الطالب (js/affairs*.js و js/messages.js) ===== */
 .af .card { margin-bottom: 14px; }
 .af-tabs { overflow-x: auto; }
 .af-tabs .tab { text-decoration: none; white-space: nowrap; }
@@ -722,7 +743,7 @@ button.af-c:focus-visible { outline: 3px solid rgba(27, 143, 214, .6); outline-o
   .af-month .i { display: none; } .af-month tfoot td:first-child { display: none; }
   .af-day { width: 100%; } .af-day .field { flex: 1; min-width: 0; }
 }
-/* مطبوعات شؤون الطلاب: land صفحة بالعرض */
+/* مطبوعات شاشة الطلاب: land صفحة بالعرض */
 @page landsheet { size: A4 landscape; margin: 0; }
 @media print {
   body.printing-report #print-report.af-sheet.land { page: landsheet; }
@@ -735,4 +756,35 @@ button.af-c:focus-visible { outline: 3px solid rgba(27, 143, 214, .6); outline-o
   .af-book .pr-t { font-size: 10px; } .af-book .pr-t th { padding: 4px 3px; }
   .af-signs { display: flex; justify-content: space-between; margin-top: 26px; text-align: center; break-inside: avoid; } .af-signs b, .af-signs span { display: block; line-height: 2; }
   .af-letter { font-size: 15px; line-height: 2; } .af-letter .af-quote { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; white-space: pre-line; } .af-letter .af-signs { margin-top: 60px; }
+}
+
+/* ===== استيراد الطلاب (js/student-import.js) ===== */
+dialog.im-dlg { width: min(1180px, 97vw); }
+.im-body { overflow: auto; padding: 16px 22px; min-height: 160px; }
+.im-body .alert { margin-bottom: 10px; }
+.im-body .table-wrap { overflow: visible; box-shadow: none; }
+.im-body table.t { font-size: 14.5px; }
+.im-body table.t th { top: -16px; z-index: 1; }
+.im-body table.t td { vertical-align: top; }
+.im-body td input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--sky-deep); }
+.im-body td small { display: block; color: var(--muted); font-size: 12.5px; }
+.im-body td small.num { text-align: right; }
+.im-body td ul, .im-rest { margin: 0; padding-inline-start: 16px; font-size: 13.5px; }
+.im-body td s { color: var(--muted); }
+.im-body .bad { color: var(--red); font-weight: 600; }
+.im-body .warn, .im-body td small.warn { color: var(--amber); }
+.im-body tr.off { opacity: .6; }
+.im-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.im-dlg .ed-foot { align-items: center; flex-wrap: wrap; }
+.im-dlg .btn:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .im-body { padding: 14px; }
+  .im-body table.t, .im-body table.t tbody { display: block; }
+  .im-body table.t thead { display: none; }
+  .im-body table.t tr { display: grid; grid-template-columns: 28px 1fr 1fr; gap: 4px 10px; padding: 12px; border-bottom: 1px solid var(--line); }
+  .im-body table.t td { display: block; width: auto; padding: 0; border: 0; }
+  .im-body table.t td.n { display: none; }
+  .im-body table.t td:nth-child(5) { grid-column: 2; }
+  .im-body table.t td:last-child { grid-column: 2 / -1; }
+  .im-body table.t select { width: 100%; }
 }

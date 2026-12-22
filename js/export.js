@@ -44,6 +44,7 @@
       document.head.appendChild(s);
     });
   }
+  F.loadExcelJS = loadExcelJS;   // يستعملها أيضًا استيراد الطلاب
   F.exportXlsx = function (filename, title, rows) {
     return Promise.all([loadExcelJS(), fetch(LH).then(function (r) { if (!r.ok) throw new Error('تعذّر تحميل صورة الترويسة'); return r.arrayBuffer(); })]).then(function (res) {
       var head = rows[0], body = rows.slice(1), ncol = head.length + 1;

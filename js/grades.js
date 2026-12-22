@@ -10,9 +10,9 @@
   function cloud() { return !!F.S.sb; }
   function loadLocal() { try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.items) return s; } catch (e) { /* تالف: نبدأ من جديد */ } return { v: 2, items: [], scores: {} }; }
   var store = null, itemsReady = null, loadedSections = {}, pending = {}, flushing = false;
-  function role() { return F.S.role; }
-  function canWrite() { return role() === 'superadmin' || role() === 'teacher'; }
-  function canConfig() { return role() === 'superadmin'; }
+  // رصد كل الشعب، أو الشعبة والمادة المكلّف بها فقط
+  function canWrite() { return F.has('grades.enter') || F.S.assign.some(function (a) { return a.section_id === sel.section && a.subject === sel.subject; }); }
+  function canConfig() { return F.has('grades.config'); }
   function status(msg, cls) { var s = F.el('save-state'); if (s) { s.textContent = msg; s.className = 'save-state' + (cls ? ' ' + cls : ''); } }
   function saveLocal() { localStorage.setItem(KEY, JSON.stringify(store)); status('تم الحفظ', 'ok'); }
 
@@ -334,12 +334,12 @@
     var sb = F.S.sb;
     var p = !cloud() ? Promise.resolve() : Promise.all([
       fetchAll(function () { return sb.from('teacher_classes').select('user_id,section_id,subject').order('user_id').order('section_id').order('subject'); }),
-      sb.from('profiles').select('id,full_name,email'),
+      F.S.legacy ? sb.from('profiles').select('id,full_name,email') : sb.rpc('assigned_teachers'),
       fetchAll(function () { return sb.from('grades').select('item_id,student_id,subject,updated_by,updated_at').order('item_id').order('student_id').order('subject'); })
     ]).then(function (r) {
       if (r[1].error) throw new Error(r[1].error.message);
       GS.assigns = r[0]; GS.grades = r[2]; GS.names = {};
-      (r[1].data || []).forEach(function (x) { GS.names[x.id] = x.full_name || F.shownName(x.email) || '—'; });
+      (r[1].data || []).forEach(function (x) { GS.names[x.id] = x.name || x.full_name || F.shownName(x.email) || '—'; });
     });
     ensureItems().then(function () { return p; }).then(function () { GS.error = ''; GS.at = new Date(); }).catch(function (e) { GS.error = e.message || String(e); })
       .then(function () { GS.busy = false; GS.loaded = true; if (box.isConnected) renderStatus(box); });
@@ -526,7 +526,7 @@
   }
 
   F.register('grades', function (app, q) {
-    var d = F.S.data, teacher = role() === 'teacher', token = 0;
+    var d = F.S.data, teacher = !F.has('grades.view'), token = 0;
     // المعلم: شعبه ومواده المكلّف بها فقط؛ غيره: كل الشعب والمواد
     var sections = teacher ? d.sections.filter(function (x) { return F.S.assign.some(function (a) { return a.section_id === x.id; }); }) : d.sections;
     function subjectsOf(sec) { return teacher ? F.S.assign.filter(function (a) { return a.section_id === sec; }).map(function (a) { return a.subject; }) : F.CFG.SUBJECTS; }
@@ -534,7 +534,6 @@
     if (q && q.tab) sel.tab = q.tab;
     if (q && q.subject) sel.subject = q.subject;
     if (teacher && sel.tab !== 'entry') sel.tab = 'entry';
-    if (!canConfig() && role() !== 'manager' && sel.tab === 'config') sel.tab = 'entry';
     if (!sections.length) { app.innerHTML = '<div class="page-head"><div><h2>الدرجات</h2></div></div><div class="card empty">لم تُكلَّف بأي شعبة أو مادة بعد. تواصل مع الإدارة.</div>'; return; }
     if (!sel.section || !sections.some(function (x) { return x.id === sel.section; })) sel.section = sections[0].id;
     if (!sel.term) sel.term = F.CFG.TERMS[0];

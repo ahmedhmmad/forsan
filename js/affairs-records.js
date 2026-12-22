@@ -1,4 +1,4 @@
-// شؤون الطلاب: الإجازات والفصل المؤقت، والأذونات، والمخالفات. الثلاثة قائمة واحدة (list) بأعمدة ونموذج ومطبوعات مختلفة.
+// شاشة «الطلاب»: الإجازات والفصل المؤقت، والأذونات، والمخالفات. الثلاثة قائمة واحدة (list) بأعمدة ونموذج ومطبوعات مختلفة.
 (function () {
   var F = FG, esc = F.esc, U = F.AFF, sb = function () { return F.S.sb; }, PAGE = 200;
   var state = {};   // فلاتر كل تبويب تبقى أثناء التنقل
@@ -6,7 +6,7 @@
 
   // D: { tab, table, from, kinds, add, head, cells(r), form: [حقول], blank(), check(v), saved(v, ids), what(r), msg(r), print(rows, info), col }
   function list(box, q, D) {
-    var write = U.canWrite(), st = state[D.tab] = state[D.tab] || Object.assign({ from: U.yearStart(), to: '', kind: '', section: '', name: '', when: '' }, D.start && D.start());
+    var write = U.can(D.tab), tell = U.can('messages'), acts = write || tell, st = state[D.tab] = state[D.tab] || Object.assign({ from: U.yearStart(), to: '', kind: '', section: '', name: '', when: '' }, D.start && D.start());
     return U.all(function () { return sb().from(D.table).select('*').gte(D.col, U.yearStart()).order(D.col, { ascending: false }).order('id'); }).then(function (all) {
       box.innerHTML = '<div class="filters"><label class="field"><span>من</span><input type="date" data-f="from" value="' + st.from + '"></label><label class="field"><span>إلى</span><input type="date" data-f="to" value="' + st.to + '"></label>' +
           '<label class="field"><span>النوع</span><select data-f="kind">' + U.opt('', 'الكل', st.kind) + opts(D.kinds).map(function (o) { return U.opt(o[0], o[1], st.kind); }).join('') + '</select></label>' +
@@ -24,11 +24,11 @@
       function draw() {
         rows = filter(); box.querySelector('[data-n]').textContent = 'عدد السجلات: ' + rows.length + (rows.length < all.length ? ' من ' + all.length + ' هذا العام' : '');
         ['print', 'xlsx'].forEach(function (k) { box.querySelector('[data-' + k + ']').disabled = !rows.length; });
-        out.innerHTML = rows.length ? U.table(['الطالب', 'الشعبة'].concat(D.head, 'سجّله', write ? [''] : []), rows.slice(0, shown).map(function (r) {
+        out.innerHTML = rows.length ? U.table(['الطالب', 'الشعبة'].concat(D.head, 'سجّله', acts ? [''] : []), rows.slice(0, shown).map(function (r) {
           var s = U.student(r.student_id);
-          return [U.link(r.student_id), esc(s.section)].concat(D.cells(r, all), '<small>' + esc(r.created_by) + '</small>', write ? ['<div class="af-acts">' +
-            (s.status === 'نشط' ? '<button type="button" class="btn sm" data-msg="' + r.id + '">رسالة</button>' : '') + (D.letter ? '<button type="button" class="btn sm" data-letter="' + r.id + '">كتاب</button>' : '') +
-            '<button type="button" class="btn sm" data-edit="' + r.id + '">تعديل</button><button type="button" class="btn sm danger" data-del="' + r.id + '">حذف</button></div>'] : []);
+          return [U.link(r.student_id), esc(s.section)].concat(D.cells(r, all), '<small>' + esc(r.created_by) + '</small>', acts ? ['<div class="af-acts">' +
+            (tell && s.status === 'نشط' ? '<button type="button" class="btn sm" data-msg="' + r.id + '">رسالة</button>' : '') + (write && D.letter ? '<button type="button" class="btn sm" data-letter="' + r.id + '">كتاب</button>' : '') +
+            (write ? '<button type="button" class="btn sm" data-edit="' + r.id + '">تعديل</button><button type="button" class="btn sm danger" data-del="' + r.id + '">حذف</button>' : '') + '</div>'] : []);
         })) + (rows.length > shown ? '<p><button type="button" class="btn" data-more>عرض المزيد</button></p>' : '') : '<div class="card empty">' + (all.length ? 'لا سجلات بهذه الفلاتر.' : D.none) + '</div>';
       }
       function find(id) { return all.find(function (r) { return r.id === id; }); }
@@ -52,13 +52,13 @@
       draw();
       // من سجل الطالب: يُفتح نموذج الإضافة له، ثم يعود إلى سجله
       var s = write && q.student && F.S.data.students.find(function (x) { return x.id === q.student && x.status === 'نشط'; });
-      if (s) box.ready = function () { history.replaceState(null, '', '#/affairs?tab=' + D.tab); form(D, null, s.id); };
+      if (s) box.ready = function () { history.replaceState(null, '', '#/students?tab=' + D.tab); form(D, null, s.id); };
     });
   }
   function when(r) { var t = U.today(); return r.to_day < t ? 'past' : r.from_day > t ? 'next' : 'now'; }
 
   function form(D, rec, forId) {
-    var pick = null, back = forId ? '#/affairs?tab=student&id=' + encodeURIComponent(forId) : '';
+    var pick = null, back = forId ? '#/students?tab=student&id=' + encodeURIComponent(forId) : '';
     F.openEditor({
       title: rec ? 'تعديل ' + D.name : D.add.replace('+ ', 'إضافة '), sub: rec ? U.student(rec.student_id).name + ' — ' + U.student(rec.student_id).section : 'يمكن اختيار أكثر من طالب إن كانت البيانات واحدة',
       groups: [{ fields: D.form }], values: rec ? D.values(rec) : D.blank(),
@@ -74,7 +74,7 @@
             if (!rows.length) return { error: 'هذا السجل محذوف من قبل. حدّث الصفحة.' };
             return Promise.resolve(D.saved ? D.saved(v, ids) : '').then(function (note) {
               U.after((rec ? 'حُفظ التعديل.' : 'حُفظ السجل' + (ids.length > 1 ? ' لعدد ' + ids.length + ' من الطلاب' : '') + '.') + (note ? ' ' + note : ''),
-                ['إبلاغ ولي الأمر', function () { F.MSG.compose(Object.assign({ ids: ids }, D.msg(rows[0]))); }], back);
+                U.can('messages') ? ['إبلاغ ولي الأمر', function () { F.MSG.compose(Object.assign({ ids: ids }, D.msg(rows[0]))); }] : null, back);
             });
           });
         }).catch(function (e) { return { error: U.message(e) }; });

@@ -1,6 +1,6 @@
--- 16: شؤون الطلاب: الحضور والغياب، الإجازات والفصل المؤقت، الأذونات، المخالفات والإنذارات، رسائل واتساب لأولياء الأمور.
--- شغّله بعد 15 (على قاعدة قائمة: 01 المحدَّث ثم 15 قبله). يمكن إعادة تشغيله بأمان: يضيف جداول وسياسات ودوال فقط، ولا يغيّر أي بيانات قائمة.
--- يكتب المدير العام والسكرتارية، ويطّلع المدير والمشرف التربوي. الرسائل للمدير العام والسكرتارية. المعلم لا يصله شيء منها.
+-- 16: تبويبات شاشة الطلاب: الحضور والغياب، الإجازات والفصل المؤقت، الأذونات، المخالفات والإنذارات، رسائل واتساب لأولياء الأمور.
+-- شغّله بعد 15، وبعده 17_permissions.sql (فيه سياسات هذه الجداول و attendance_save و attendance_clear). يمكن إعادة تشغيله بأمان: يضيف جداول ودوال فقط، ولا يغيّر أي بيانات قائمة.
+-- الصلاحيات: affairs.view للاطلاع، ولكل نوع كتابة صلاحيته (attendance و leaves و permits و discipline و messages).
 -- الجداول الجديدة تدخل النسخ الاحتياطي (14) تلقائيًا.
 begin;
 
@@ -140,42 +140,6 @@ grant select, delete, insert (key, title, body, sort), update (title, body, sort
 grant select, insert (batch_id, external_id, kind, title, student_ids, names, phone, body, status) on public.wa_messages to authenticated;
 grant select, insert, update on public.wa_messages to service_role;
 
-drop policy if exists attendance_read on public.attendance;
-create policy attendance_read on public.attendance for select to authenticated using ((select public.my_role()) in ('superadmin', 'registrar', 'manager', 'supervisor'));
-
-drop policy if exists student_leaves_read on public.student_leaves;
-create policy student_leaves_read on public.student_leaves for select to authenticated using ((select public.my_role()) in ('superadmin', 'registrar', 'manager', 'supervisor'));
-drop policy if exists student_leaves_write on public.student_leaves;
-create policy student_leaves_write on public.student_leaves for all to authenticated
-  using ((select public.my_role()) in ('superadmin', 'registrar')) with check ((select public.my_role()) in ('superadmin', 'registrar'));
-
-drop policy if exists student_permits_read on public.student_permits;
-create policy student_permits_read on public.student_permits for select to authenticated using ((select public.my_role()) in ('superadmin', 'registrar', 'manager', 'supervisor'));
-drop policy if exists student_permits_write on public.student_permits;
-create policy student_permits_write on public.student_permits for all to authenticated
-  using ((select public.my_role()) in ('superadmin', 'registrar')) with check ((select public.my_role()) in ('superadmin', 'registrar'));
-
-drop policy if exists discipline_records_read on public.discipline_records;
-create policy discipline_records_read on public.discipline_records for select to authenticated using ((select public.my_role()) in ('superadmin', 'registrar', 'manager', 'supervisor'));
-drop policy if exists discipline_records_write on public.discipline_records;
-create policy discipline_records_write on public.discipline_records for all to authenticated
-  using ((select public.my_role()) in ('superadmin', 'registrar')) with check ((select public.my_role()) in ('superadmin', 'registrar'));
-
-drop policy if exists wa_templates_read on public.wa_templates;
-create policy wa_templates_read on public.wa_templates for select to authenticated using ((select public.my_role()) in ('superadmin', 'registrar'));
-drop policy if exists wa_templates_insert on public.wa_templates;
-create policy wa_templates_insert on public.wa_templates for insert to authenticated with check ((select public.my_role()) in ('superadmin', 'registrar'));
-drop policy if exists wa_templates_update on public.wa_templates;
-create policy wa_templates_update on public.wa_templates for update to authenticated
-  using ((select public.my_role()) in ('superadmin', 'registrar')) with check ((select public.my_role()) in ('superadmin', 'registrar'));
-drop policy if exists wa_templates_delete on public.wa_templates;
-create policy wa_templates_delete on public.wa_templates for delete to authenticated using ((select public.my_role()) in ('superadmin', 'registrar') and not fixed);
-
-drop policy if exists wa_messages_read on public.wa_messages;
-create policy wa_messages_read on public.wa_messages for select to authenticated using ((select public.my_role()) in ('superadmin', 'registrar'));
-drop policy if exists wa_messages_opened on public.wa_messages;
-create policy wa_messages_opened on public.wa_messages for insert to authenticated with check ((select public.my_role()) in ('superadmin', 'registrar') and status = 'opened');
-
 -- ---------- الحضور ----------
 -- الحالة الفعلية: الغائب في يوم إجازة أو فصل مؤقت يصير leave أو suspension. من حضر في إجازته يبقى حاضرًا. mark: العلامة المسجَّلة.
 create or replace view public.attendance_view with (security_invoker = true) as
@@ -189,61 +153,6 @@ create or replace view public.attendance_view with (security_invoker = true) as
     order by (v.kind = 'suspension') desc, v.created_at desc limit 1) l on true;
 revoke all on public.attendance_view from public, anon, authenticated;
 grant select on public.attendance_view to authenticated;
-
--- حفظ يوم أو أكثر لشعبة، كلها أو لا شيء. p_days: [{ day, marks: [{ id, status, note }], roll: [id] }]
--- marks ما غيّره المستخدم فقط، فلا يعيد شخص علامات سجّلها غيره. status = 'none' يحذف سجل الطالب في اليوم (لم يكن ملتحقًا بعد).
--- أول تسجيل لليوم: بقية من في roll يُسجَّلون حاضرين (والمجاز غائبًا، فيظهر مجازًا). roll هم من رآهم المستخدم في الكشف، فلا يُسجَّل حاضرًا
--- من أُضيف إلى الشعبة بعد فتحه؛ وبلا roll: كل النشطين في الشعبة. اليوم المسجَّل من قبل لا تُضاف إليه إلا marks.
--- note إن لم تُرسل تبقى كما هي، وتُمسح عند تحويل الطالب إلى حاضر.
-create or replace function public.attendance_save(p_section text, p_days jsonb) returns int
-language plpgsql security definer set search_path = '' as $$
-declare d jsonb; m jsonb; v_day date; who text; fresh boolean; saved int := 0; today date := (now() at time zone 'Africa/Cairo')::date;
-begin
-  if public.my_role() not in ('superadmin', 'registrar') then raise insufficient_privilege; end if;
-  if jsonb_typeof(p_days) is distinct from 'array' then raise exception 'بيانات الحضور غير صالحة'; end if;
-  if not exists (select 1 from public.sections where id = p_section) then raise exception 'الشعبة غير موجودة'; end if;
-  who := public.my_display_name();
-  for d in select * from jsonb_array_elements(p_days) loop
-    v_day := (d ->> 'day')::date;
-    if v_day is null then raise exception 'اختر اليوم'; end if;
-    if v_day > today then raise exception 'لا يُسجَّل الحضور ليوم لم يأتِ بعد'; end if;
-    fresh := not exists (select 1 from public.attendance x where x.section_id = p_section and x.day = v_day);
-    for m in select * from jsonb_array_elements(coalesce(d -> 'marks', '[]'::jsonb)) loop
-      -- الموقوف حاليًا يُسجَّل له ما قبل اليوم فقط (نقل كشف قديم)
-      if not exists (select 1 from public.students s where s.id = m ->> 'id' and s.section_id = p_section and (s.status = 'نشط' or (s.status = 'موقوف' and v_day < today))) then
-        raise exception 'تغيّرت قائمة الشعبة بعد أن فتحتها. حدّث الصفحة ثم أعد المحاولة.';
-      end if;
-      if m ->> 'status' = 'none' then delete from public.attendance x where x.student_id = m ->> 'id' and x.day = v_day; continue; end if;
-      insert into public.attendance as a (student_id, day, section_id, status, note, recorded_by)
-      values (m ->> 'id', v_day, p_section, m ->> 'status', case when m ->> 'status' = 'present' then '' else btrim(coalesce(m ->> 'note', '')) end, who)
-      on conflict (student_id, day) do update set status = excluded.status, recorded_by = excluded.recorded_by, updated_at = now(),
-        note = case when excluded.status <> 'present' and m ->> 'note' is null then a.note else excluded.note end;
-    end loop;
-    if fresh then insert into public.attendance (student_id, day, section_id, status, recorded_by)
-    select s.id, v_day, p_section,
-      case when exists (select 1 from public.student_leaves l where l.student_id = s.id and v_day between l.from_day and l.to_day) then 'absent' else 'present' end, who
-    from public.students s where s.section_id = p_section and s.status = 'نشط' and (d -> 'roll' is null or d -> 'roll' ? s.id)
-      and not coalesce(d -> 'marks', '[]'::jsonb) @> jsonb_build_array(jsonb_build_object('id', s.id, 'status', 'none'))
-    on conflict (student_id, day) do nothing; end if;
-    saved := saved + (select count(*) from public.attendance x where x.section_id = p_section and x.day = v_day);
-  end loop;
-  return saved;
-end $$;
-revoke all on function public.attendance_save(text, jsonb) from public, anon;
-grant execute on function public.attendance_save(text, jsonb) to authenticated;
-
--- إلغاء تسجيل يوم سُجّل خطأً (عطلة مثلًا): المدير العام فقط
-create or replace function public.attendance_clear(p_section text, p_day date) returns int
-language plpgsql security definer set search_path = '' as $$
-declare c int;
-begin
-  if public.my_role() is distinct from 'superadmin' then raise insufficient_privilege; end if;
-  delete from public.attendance where section_id = p_section and day = p_day;
-  get diagnostics c = row_count;
-  return c;
-end $$;
-revoke all on function public.attendance_clear(text, date) from public, anon;
-grant execute on function public.attendance_clear(text, date) to authenticated;
 
 -- ملخص فترة لكل طالب (بصلاحيات المنادي). longest: أطول غياب متصل في الأيام المسجَّلة.
 create or replace function public.attendance_summary(p_from date, p_to date)
@@ -267,7 +176,7 @@ revoke all on function public.attendance_summary(date, date) from public, anon;
 grant execute on function public.attendance_summary(date, date) to authenticated;
 
 -- ---------- قوالب الرسائل ----------
--- تُعدَّل من شؤون الطلاب ← الرسائل ← القوالب، وإعادة تشغيل هذا الملف لا تغيّر نصًا عُدّل.
+-- تُعدَّل من الطلاب ← الرسائل ← القوالب، وإعادة تشغيل هذا الملف لا تغيّر نصًا عُدّل.
 -- لكل الرسائل: {الاسم} {الاسم_الأول} {الشعبة} {التاريخ} {المركز}
 insert into public.wa_templates (key, title, body, sort, fixed) values
   ('absence', 'غياب اليوم', E'السلام عليكم ورحمة الله وبركاته،\nولي الأمر الكريم، نحيطكم علمًا بغياب الطالب/ة {الاسم} عن الدوام اليوم {التاريخ}.\nنرجو إبلاغ الإدارة بسبب الغياب.\nإدارة {المركز}', 1, true),

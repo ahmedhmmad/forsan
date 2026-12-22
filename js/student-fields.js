@@ -81,5 +81,5 @@
   }
   // قائمة المراجعة: كل مبدئي، وكل طالب عليه ملاحظة لم تُراجع (أيًا كانت حالته)
   function needsReview(s) { return s.status === 'مبدئي' || !!of(s.id).review_notes; }
-  F.STU = { needsReview: needsReview, GROUPS: GROUPS, FIELDS: FIELDS, load: load, of: of, age: age, has: has, canView: function () { return F.can('reports'); } };
+  F.STU = { needsReview: needsReview, GROUPS: GROUPS, FIELDS: FIELDS, load: load, of: of, age: age, has: has, canView: function () { return F.has('students.file'); } };
 })();

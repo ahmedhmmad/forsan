@@ -1,4 +1,4 @@
-// شؤون الطلاب: «اليوم» و«كشف الشهر» و«التقارير». الحفظ كله عبر attendance_save: تُرسل العلامات التي غيّرها المستخدم فقط، والباقي يُسجَّل حاضرًا إن لم يكن له سجل.
+// شاشة «الطلاب»: «الحضور اليومي» و«كشف الشهر» و«تقارير الحضور». الحفظ كله عبر attendance_save: تُرسل العلامات التي غيّرها المستخدم فقط، والباقي يُسجَّل حاضرًا إن لم يكن له سجل.
 (function () {
   var F = FG, esc = F.esc, n = F.n, U = F.AFF, sb = function () { return F.S.sb; };
   var MARKS = ['present', 'absent', 'excused'], lastSection = '';
@@ -11,11 +11,11 @@
   U.todayTab = function (box, q) {
     var today = U.today(), day = U.isDay(q.day) && q.day <= today ? q.day : today;
     if (q.section && F.S.data.secById[q.section]) return rollView(box, day, q.section);
-    var write = U.canWrite(), isToday = day === today;
+    var write = U.can('attendance'), tell = U.can('messages') && day === today;
     return Promise.all([
       U.all(function () { return sb().from('attendance_view').select('student_id,section_id,status,note,leave_reason').eq('day', day).order('student_id'); }),
       U.all(function () { return sb().from('student_permits').select('*').eq('day', day).order('created_at').order('id'); }),
-      write && isToday ? F.MSG.told(day) : {},
+      tell ? F.MSG.told(day) : {},
     ]).then(function (r) {
       var rows = r[0], told = r[2], secs = U.sections(), by = {}, cnt = {};
       rows.forEach(function (x) { (by[x.section_id] = by[x.section_id] || []).push(x); cnt[x.status] = (cnt[x.status] || 0) + 1; });
@@ -23,22 +23,22 @@
       var gone = rows.filter(function (x) { return x.status !== 'present'; }).sort(function (a, b) { return ORDER[a.status] - ORDER[b.status] || U.bySection(U.student(a.student_id), U.student(b.student_id)); });
       var absent = gone.filter(function (x) { return x.status === 'absent'; }), fresh = absent.filter(function (x) { return !told[x.student_id] && U.student(x.student_id).status === 'نشط'; });
       box.innerHTML = '<div class="filters">' + dayField(day, today) + '<div class="actions">' + (gone.length ? '<button type="button" class="btn" data-print>طباعة الغياب</button>' : '') +
-          (write && isToday && fresh.length ? '<button type="button" class="btn primary" data-notify>إبلاغ أولياء أمور الغائبين (' + fresh.length + ')</button>' : '') + '</div></div>' + offNote(day) +
+          (tell && fresh.length ? '<button type="button" class="btn primary" data-notify>إبلاغ أولياء أمور الغائبين (' + fresh.length + ')</button>' : '') + '</div></div>' + offNote(day) +
         U.stats([['الشعب المسجَّلة', done + ' من ' + secs.length, done < secs.length ? 'amber' : 'green'], ['حاضر', cnt.present || 0], ['غائب', cnt.absent || 0, cnt.absent ? 'red' : ''], ['مأذون أو مجاز', (cnt.excused || 0) + (cnt.leave || 0) + (cnt.suspension || 0)], ['أذونات تأخير ومغادرة', r[1].length]]) +
         '<div class="card"><h3>الشعب <small>' + (write ? 'اختر الشعبة لتسجيل حضورها أو تعديله' : 'اختر الشعبة لعرض حضورها') + '</small></h3><div class="af-secs">' + secs.map(function (s) {
           var l = by[s.id], a = l ? l.filter(function (x) { return x.status === 'absent'; }).length : 0;
-          return '<a class="af-sec' + (l ? '' : ' none') + '" href="#/affairs?tab=today&day=' + day + '&section=' + encodeURIComponent(s.id) + '"><b>' + esc(s.name) + '</b>' +
+          return '<a class="af-sec' + (l ? '' : ' none') + '" href="#/students?tab=today&day=' + day + '&section=' + encodeURIComponent(s.id) + '"><b>' + esc(s.name) + '</b>' +
             (l ? '<span class="tag ' + (a ? 'red' : 'green') + '">' + (a ? F.plural(a, 'غائب واحد', 'غائبان', 'غائبين', 'غائبًا') : 'لا غياب') + '</span>' : '<span class="tag amber">لم تُسجَّل</span>') + '</a>';
         }).join('') + '</div></div>' +
-        '<div class="card"><h3>من لم يحضر (' + gone.length + ')</h3>' + (gone.length ? U.table(['الطالب', 'الشعبة', 'الحالة', 'ملاحظة', 'ولي الأمر'].concat(write && isToday ? ['الإبلاغ'] : []), gone.map(function (x) {
+        '<div class="card"><h3>من لم يحضر (' + gone.length + ')</h3>' + (gone.length ? U.table(['الطالب', 'الشعبة', 'الحالة', 'ملاحظة', 'ولي الأمر'].concat(tell ? ['الإبلاغ'] : []), gone.map(function (x) {
           var s = U.student(x.student_id), sec = F.S.data.secById[x.section_id];
-          return [U.link(x.student_id), esc(sec ? sec.name : ''), U.stTag(x.status), esc(x.note || x.leave_reason), F.phoneCell(s.phone)].concat(!(write && isToday) ? [] : [
+          return [U.link(x.student_id), esc(sec ? sec.name : ''), U.stTag(x.status), esc(x.note || x.leave_reason), F.phoneCell(s.phone)].concat(!tell ? [] : [
             x.status !== 'absent' ? '' : (told[x.student_id] ? F.MSG.tag(told[x.student_id]) + ' ' : '') + ((!told[x.student_id] || told[x.student_id] === 'opened') && s.status === 'نشط' ? '<button type="button" class="btn sm" data-one="' + esc(x.student_id) + '">إبلاغ</button>' : '')]);
         })) : '<p class="save-state">' + (rows.length ? 'لا غياب في الشعب المسجَّلة.' : 'لم يُسجَّل حضور هذا اليوم بعد.') + '</p>') + '</div>' +
-        '<div class="card"><h3>أذونات اليوم (' + r[1].length + ') <a class="btn sm" href="#/affairs?tab=permits">كل الأذونات</a></h3>' + (r[1].length ? U.table(['الطالب', 'الشعبة', 'النوع', 'الوصول', 'المغادرة', 'السبب'], r[1].map(function (p) {
+        '<div class="card"><h3>أذونات اليوم (' + r[1].length + ') <a class="btn sm" href="#/students?tab=permits">كل الأذونات</a></h3>' + (r[1].length ? U.table(['الطالب', 'الشعبة', 'النوع', 'الوصول', 'المغادرة', 'السبب'], r[1].map(function (p) {
           return [U.link(p.student_id), esc(U.student(p.student_id).section), U.PERMITS[p.kind], U.time(p.arrive_time), U.time(p.leave_time), esc(p.reason)];
         })) : '<p class="save-state">لا أذونات في هذا اليوم.</p>') + '</div>';
-      wireDay(box, function (d) { F.go('affairs', { tab: 'today', day: d }); });
+      wireDay(box, function (d) { F.go('students', { tab: 'today', day: d }); });
       var p = box.querySelector('[data-print]'), all = box.querySelector('[data-notify]');
       if (p) p.onclick = function () {
         U.printTable('كشف غياب الطلاب', ['م', 'اسم الطالب', 'الشعبة', 'الحالة', 'ملاحظة'], gone.map(function (x, i) { var sec = F.S.data.secById[x.section_id]; return [i + 1, U.student(x.student_id).name, sec ? sec.name : '', U.ST[x.status].t, x.note || x.leave_reason]; }),
@@ -62,7 +62,7 @@
 
   // ---------- كشف شعبة في يوم: مع الملاحظات ----------
   function rollView(box, day, sec) {
-    var roll = U.roll(sec), write = U.canWrite(), section = F.S.data.secById[sec]; lastSection = sec;
+    var roll = U.roll(sec), write = U.can('attendance'), section = F.S.data.secById[sec]; lastSection = sec;
     return Promise.all([
       U.all(function () { return sb().from('attendance_view').select('student_id,section_id,mark,status,note,leave_reason,recorded_by').eq('day', day).order('student_id'); }),
       U.leaves(day, day),
@@ -78,13 +78,13 @@
       function changed() {
         return roll.filter(function (s) { var x = saved[s.id], c = cur[s.id]; return c.mark !== start(s.id) || (c.mark && c.mark !== 'present' && c.note.trim() !== (x ? x.note : '')); });
       }
-      var day0 = '#/affairs?tab=today&day=' + day, waiting = U.sections().filter(function (s) { return s.id !== sec && !r[0].some(function (x) { return x.section_id === s.id; }); });
+      var day0 = '#/students?tab=today&day=' + day, waiting = U.sections().filter(function (s) { return s.id !== sec && !r[0].some(function (x) { return x.section_id === s.id; }); });
       box.innerHTML = '<div class="filters">' + dayField(day, U.today()) + '<label class="field grow"><span>الشعبة</span><select data-sec>' + U.sections().map(function (s) { return U.opt(s.id, s.name, sec); }).join('') + '</select></label><div class="actions"><a class="btn" href="' + day0 + '">كل الشعب</a></div></div>' + offNote(day) +
         '<div class="card"><h3><span>' + esc(section.name) + ' — ' + esc(U.fullDay(day)) + '</span>' + (recorded ? '<small>سجّلها: ' + esc(mine[0].recorded_by || '—') + '</small>' : '<span class="tag amber">لم تُسجَّل</span>') + '</h3>' +
         (!roll.length ? '<p class="save-state">لا طلاب نشطين في هذه الشعبة.</p>' : '<p class="save-state">' + (write ? (recorded ? 'غيّر ما يلزم ثم احفظ.' : 'كل الطلاب حاضرون ما لم تغيّر علامتهم. غيّر علامة الغائب ثم احفظ.') + (day < U.today() ? ' من لم يكن ملتحقًا بالشعبة في هذا اليوم اتركه بلا سجل من كشف الشهر.' : '') : recorded ? '' : 'لم يُسجَّل حضور هذه الشعبة في هذا اليوم.') + '</p>' +
           (write || recorded ? '<div class="af-roll">' + roll.map(row).join('') + '</div>' : '')) +
         (others.length ? '<p class="save-state">سُجّلوا في هذه الشعبة في هذا اليوم ولم يعودوا فيها: ' + others.map(function (x) { return U.link(x.student_id) + ' (' + U.ST[x.status].t + ')'; }).join('، ') + '</p>' : '') +
-        (write && roll.length ? '<div class="af-bar"><button type="button" class="btn primary" data-save></button><span class="save-state" data-count role="status"></span>' + (recorded && F.S.role === 'superadmin' ? '<button type="button" class="btn danger" data-clear>إلغاء تسجيل هذا اليوم</button>' : '') + '</div>' : '') + '</div>';
+        (write && roll.length ? '<div class="af-bar"><button type="button" class="btn primary" data-save></button><span class="save-state" data-count role="status"></span>' + (recorded && U.can('clear') ? '<button type="button" class="btn danger" data-clear>إلغاء تسجيل هذا اليوم</button>' : '') + '</div>' : '') + '</div>';
       function row(s, i) {
         var c = cur[s.id], l = leave[s.id], x = saved[s.id];
         var state = l ? ' <span class="tag gray" title="' + esc(l.reason) + '">' + U.LEAVES[l.kind] + ' حتى ' + F.fmtDate(l.to_day) + '</span>' : '';
@@ -93,10 +93,10 @@
           '<div class="af-marks" role="radiogroup" aria-label="حضور ' + esc(s.name) + '">' + MARKS.map(function (m) { return '<label><input type="radio" name="m-' + esc(s.id) + '" value="' + m + '"' + (c.mark === m ? ' checked' : '') + '><span class="st-' + m + '">' + U.ST[m === 'absent' && l ? l.kind : m].t + '</span></label>'; }).join('') + '</div>' +
           '<input type="text" class="af-note" value="' + esc(c.note) + '" maxlength="300" placeholder="ملاحظة أو سبب" aria-label="ملاحظة ' + esc(s.name) + '"' + (c.mark && c.mark !== 'present' ? '' : ' hidden') + '></div>';
       }
-      function go(q) { if (U.leave()) F.go('affairs', Object.assign({ tab: 'today', day: day, section: sec }, q)); else box.querySelector('[data-day]').value = day; }
+      function go(q) { if (U.leave()) F.go('students', Object.assign({ tab: 'today', day: day, section: sec }, q)); else box.querySelector('[data-day]').value = day; }
       wireDay(box, function (d) { go({ day: d }); });
       var pick = box.querySelector('[data-sec]'); pick.value = sec;
-      pick.onchange = function () { if (!U.leave()) { pick.value = sec; return; } F.go('affairs', { tab: 'today', day: day, section: pick.value }); };
+      pick.onchange = function () { if (!U.leave()) { pick.value = sec; return; } F.go('students', { tab: 'today', day: day, section: pick.value }); };
       if (!write || !roll.length) return;
       var btn = box.querySelector('[data-save]'), count = box.querySelector('[data-count]');
       function refresh() {
@@ -131,7 +131,7 @@
 
   // ---------- كشف الشهر: طلاب × أيام، لنقل الكشوف الورقية ----------
   U.monthTab = function (box, q) {
-    var months = U.months(), secs = U.sections(), write = U.canWrite(), today = U.today();
+    var months = U.months(), secs = U.sections(), write = U.can('attendance'), today = U.today();
     if (!secs.length) { box.innerHTML = '<div class="card empty">لا شعب فيها طلاب نشطون.</div>'; return; }
     var sec = [q.section, lastSection].find(function (x) { return secs.some(function (s) { return s.id === x; }); }) || secs[0].id, ym = months.indexOf(q.month) > -1 ? q.month : months[0], off = q.off === '1';
     lastSection = sec;
@@ -190,7 +190,7 @@
         });
         var h = box.querySelector('[data-h="' + d + '"]'), num = '<small>' + esc(U.dayName(d).replace(/^ال/, '')) + '</small><b class="num">' + Number(d.slice(8)) + '</b>';
         h.className = recorded[d] ? 'rec' : edit[d] ? 'new' : 'none';
-        h.innerHTML = recorded[d] ? '<a href="#/affairs?tab=today&day=' + d + '&section=' + encodeURIComponent(sec) + '" title="فتح كشف اليوم والملاحظات">' + num + '</a>' : write ? '<button type="button" data-day="' + d + '" title="' + (edit[d] ? 'إلغاء تسجيل اليوم' : 'تسجيل اليوم: الكل حاضر') + '" aria-pressed="' + !!edit[d] + '">' + num + '</button>' : num;
+        h.innerHTML = recorded[d] ? '<a href="#/students?tab=today&day=' + d + '&section=' + encodeURIComponent(sec) + '" title="فتح كشف اليوم والملاحظات">' + num + '</a>' : write ? '<button type="button" data-day="' + d + '" title="' + (edit[d] ? 'إلغاء تسجيل اليوم' : 'تسجيل اليوم: الكل حاضر') + '" aria-pressed="' + !!edit[d] + '">' + num + '</button>' : num;
         box.querySelector('[data-f="' + d + '"]').textContent = recorded[d] || edit[d] ? absent : '';
       }
       function totals() {
@@ -209,7 +209,7 @@
       var pick = box.querySelector('[data-sec]'), mon = box.querySelector('[data-month]'), chk = box.querySelector('[data-off]');
       function go() {
         if (!U.leave()) { pick.value = sec; mon.value = ym; chk.checked = off; return; }
-        F.go('affairs', Object.assign({ tab: 'month', section: pick.value, month: mon.value }, chk.checked ? { off: '1' } : {}));
+        F.go('students', Object.assign({ tab: 'month', section: pick.value, month: mon.value }, chk.checked ? { off: '1' } : {}));
       }
       pick.onchange = mon.onchange = chk.onchange = go;
       box.querySelector('[data-print]').onclick = function () {
@@ -258,11 +258,11 @@
 
   // ---------- التقارير: نسب الفترة وتكرار الغياب ----------
   U.summaryTab = function (box, q) {
-    var today = U.today(), from = U.isDay(q.from) ? q.from : today.slice(0, 8) + '01', to = U.isDay(q.to) ? q.to : today, sec = F.S.data.secById[q.section] ? q.section : '', min = Math.max(1, parseInt(q.min, 10) || 3);
+    var tell = U.can('messages'), today = U.today(), from = U.isDay(q.from) ? q.from : today.slice(0, 8) + '01', to = U.isDay(q.to) ? q.to : today, sec = F.S.data.secById[q.section] ? q.section : '', min = Math.max(1, parseInt(q.min, 10) || 3);
     if (from > to) { var x = from; from = to; to = x; }
     return Promise.all([
       U.all(function () { return sb().rpc('attendance_summary', { p_from: from, p_to: to }).order('student_id'); }),
-      U.canWrite() ? F.MSG.lastRepeat() : {},
+      tell ? F.MSG.lastRepeat() : {},
     ]).then(function (r) {
       var rows = r[0], last = r[1], week = U.addDays(today, -6);
       rows.forEach(function (r) { r.s = U.student(r.student_id); });
@@ -277,8 +277,8 @@
       box.innerHTML = '<form class="filters"><label class="field"><span>من</span><input type="date" name="from" value="' + from + '" max="' + today + '" required></label><label class="field"><span>إلى</span><input type="date" name="to" value="' + to + '" max="' + today + '" required></label>' +
           '<label class="field"><span>الشعبة</span><select name="section">' + U.sectionOpts(sec) + '</select></label><label class="field"><span>تكرار الغياب من (أيام)</span><input type="number" name="min" min="1" max="200" value="' + min + '" required></label><div class="actions"><button class="btn primary">عرض</button></div></form>' +
         U.stats([['نسبة الحضور', U.pct(sum.p, sum.a)], ['أيام غياب الطلاب', sum.a], ['طلاب تكرر غيابهم', many.length, many.length ? 'red' : '']]) +
-        '<div class="card"><h3>تكرار الغياب (' + many.length + ')<span class="actions">' + (many.length ? '<button type="button" class="btn sm" data-p="many">طباعة</button><button type="button" class="btn sm" data-x="many">Excel</button>' + (U.canWrite() && min >= 2 && due.length ? '<button type="button" class="btn sm primary" data-notify>إبلاغ أولياء الأمور (' + due.length + ')</button>' : '') : '') + '</span></h3>' +
-          (many.length ? U.table(['الطالب', 'الشعبة', 'أيام الغياب', 'أطول غياب متصل', 'التواريخ', 'ولي الأمر'].concat(U.canWrite() ? ['آخر إبلاغ بالتكرار'] : []), many.map(function (r) { return [U.link(r.student_id), esc(r.s.section), n(r.absent), n(r.longest), '<span class="af-dates">' + dates(r) + '</span>', F.phoneCell(r.s.phone)].concat(U.canWrite() ? [last[r.student_id] ? F.fmtDate(last[r.student_id]) : ''] : []); })) + (due.length < many.length ? '<p class="save-state">من أُبلغ خلال آخر 7 أيام لا يُعاد إبلاغه من هذا الزر.</p>' : '') : '<p class="save-state">لا طالب بلغ غيابه ' + min + ' في هذه الفترة.</p>') + '</div>' +
+        '<div class="card"><h3>تكرار الغياب (' + many.length + ')<span class="actions">' + (many.length ? '<button type="button" class="btn sm" data-p="many">طباعة</button><button type="button" class="btn sm" data-x="many">Excel</button>' + (tell && min >= 2 && due.length ? '<button type="button" class="btn sm primary" data-notify>إبلاغ أولياء الأمور (' + due.length + ')</button>' : '') : '') + '</span></h3>' +
+          (many.length ? U.table(['الطالب', 'الشعبة', 'أيام الغياب', 'أطول غياب متصل', 'التواريخ', 'ولي الأمر'].concat(tell ? ['آخر إبلاغ بالتكرار'] : []), many.map(function (r) { return [U.link(r.student_id), esc(r.s.section), n(r.absent), n(r.longest), '<span class="af-dates">' + dates(r) + '</span>', F.phoneCell(r.s.phone)].concat(tell ? [last[r.student_id] ? F.fmtDate(last[r.student_id]) : ''] : []); })) + (due.length < many.length ? '<p class="save-state">من أُبلغ خلال آخر 7 أيام لا يُعاد إبلاغه من هذا الزر.</p>' : '') : '<p class="save-state">لا طالب بلغ غيابه ' + min + ' في هذه الفترة.</p>') + '</div>' +
         '<div class="card"><h3>حضور الشعب<span class="actions">' + (secs.length ? '<button type="button" class="btn sm" data-p="secs">طباعة</button><button type="button" class="btn sm" data-x="secs">Excel</button>' : '') + '</span></h3>' +
           (secs.length ? U.table(['الشعبة', 'الطلاب', 'نسبة الحضور', 'غياب', 'مأذون', 'إجازة وفصل'], secs.map(function (t) { return [esc(t.s.name), n(t.kids), pctBar(t.present, t.absent), n(t.absent), n(t.excused), n(t.leave)]; })) : '<p class="save-state">لم يُسجَّل حضور في هذه الفترة.</p>') +
           '<p class="save-state">النسبة من الأيام المسجَّلة فقط، والمأذون والمجاز خارجها. الطلاب محسوبون على شعبهم الحالية.</p></div>';
@@ -293,7 +293,7 @@
       if (nb) nb.onclick = function () { F.MSG.repeat({ from: from, to: to, min: min, rows: due.map(function (r) { return { id: r.student_id, absent: r.absent }; }) }, U.reload); };
       box.querySelector('form').onsubmit = function (e) {
         e.preventDefault(); var f = e.target; if (!f.from.value || !f.to.value) return;
-        F.go('affairs', Object.assign({ tab: 'summary', from: f.from.value, to: f.to.value, min: f.min.value || 3 }, f.section.value ? { section: f.section.value } : {}));
+        F.go('students', Object.assign({ tab: 'summary', from: f.from.value, to: f.to.value, min: f.min.value || 3 }, f.section.value ? { section: f.section.value } : {}));
       };
     });
   };

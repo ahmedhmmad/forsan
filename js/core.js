@@ -5,7 +5,6 @@ window.FG = (function () {
   var NAV = [
     ['home', 'الرئيسية', '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],
     ['students', 'الطلاب', '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v6"/>'],
-    ['affairs', 'شؤون الطلاب', '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>'],
     ['staff', 'العاملون', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.8 0 4.6 1.8 4.6 4.5"/>'],
     ['grades', 'الدرجات', '<path d="M5 3h11l4 4v14H5z"/><path d="M15 3v5h5"/><path d="M8.5 13l2 2 4-4.5"/><path d="M8.5 18h7"/>'],
     ['reports', 'التقارير', '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12.5 16V8M17 16v-6"/>'],
@@ -15,26 +14,25 @@ window.FG = (function () {
     ['settings', 'الإعدادات', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
   ];
   var ROLES = { superadmin: 'مدير عام', manager: 'مدير', registrar: 'سكرتارية', teacher: 'معلم', supervisor: 'مشرف تربوي', pending: 'بانتظار التفعيل' };
-  // الشاشات المتاحة لكل دور. هذا للعرض فقط؛ الحماية الفعلية سياسات RLS في supabase/*.sql
+  // الصلاحية التي تفتح كل شاشة (تكفي واحدة، و[] لكل حساب مفعّل). هذا للعرض فقط؛ الحماية الفعلية في supabase/17_permissions.sql
+  // الدور مفتاح مجموعة: أساسية أو أنشأها المدير العام. قائمة الصلاحيات وأسماؤها في js/permissions.js
   var ACCESS = {
-    home: ['superadmin', 'manager', 'registrar', 'teacher', 'supervisor'],
-    students: ['superadmin', 'manager', 'registrar', 'supervisor'],
-    affairs: ['superadmin', 'manager', 'registrar', 'supervisor'],   // المدير العام والسكرتارية يكتبان ويرسلان، والباقي للاطلاع (16_student_affairs.sql)
-    staff: ['superadmin', 'manager', 'registrar', 'supervisor'],
-    grades: ['superadmin', 'manager', 'teacher'],
-    reports: ['superadmin', 'manager'],   // ومثلها رؤية ملف الطالب الكامل (13_student_details.sql)
-    supervision: ['superadmin', 'manager', 'supervisor'],   // المشرف يكتب، والمدير يعتمد وينشر (15_supervision.sql)
-    myeval: ['teacher'],
-    users: ['superadmin'],
-    settings: ['superadmin'],
+    home: [], students: ['students.view'], affairs: ['affairs.view'], staff: ['staff.view'], grades: ['grades.view', 'grades.own'], reports: ['reports.view'],
+    supervision: ['supervision.view'], myeval: ['supervision.own'], users: ['superadmin'], settings: ['superadmin'],   // affairs ليست شاشة: هي تبويبات الحضور وما بعده في «الطلاب». 'superadmin' ليست صلاحية تُمنح: للمدير العام وحده
   };
   var ICONS = {
-    students: NAV[1][2], affairs: NAV[2][2], staff: NAV[3][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+    students: NAV[1][2], affairs: '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>', staff: NAV[2][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
     teacher: '<path d="M3 4h18v12H3z"/><path d="M8 20h8M12 16v4"/><circle cx="9" cy="9" r="1.6"/><path d="M13 8.5h5M13 12h4"/>',
-    grades: NAV[4][2], visits: NAV[6][2],
+    grades: NAV[3][2], visits: NAV[5][2],
   };
-  var S = { data: null, pages: {}, current: null, sb: null, user: null, role: null, roles: [], profile: null, assign: [], local: false };
-  function allows(role, page) { return (ACCESS[page] || []).indexOf(role) > -1; }
+  // access: صلاحيات المستخدم في كل دور له { الدور: [مفاتيح] }. legacy: لم يُشغَّل الملف 17 بعد، فالصلاحيات هي الافتراضية
+  var S = { data: null, pages: {}, current: null, sb: null, user: null, role: null, roles: [], access: {}, groups: [], legacy: false, profile: null, assign: [], local: false };
+  function allows(role, page) {
+    if (!ACCESS[page] || role === 'pending') return false;
+    if (role === 'superadmin') return page !== 'myeval';
+    return !ACCESS[page].length || ACCESS[page].some(function (k) { return (S.access[role] || []).indexOf(k) > -1; });
+  }
+  function has(perm) { return S.role === 'superadmin' || (S.access[S.role] || []).indexOf(perm) > -1; }
   function can(page) { return !!S.role && allows(S.role, page); }
   // لمن له أكثر من دور (profiles.extra_roles): يعمل بدور واحد في كل مرة هو S.role، وكل أدواره في S.roles.
   // القائمة تعرض شاشات كل الأدوار، وفتح شاشة ليست للدور الحالي ينقله تلقائيًا إلى الدور الذي يملكها.
@@ -94,7 +92,7 @@ window.FG = (function () {
   }
 
   // ----- تحميل البيانات -----
-  // محلي: ملف data/school.json (بلا تسجيل دخول). سحابي: جداول Supabase، والمعلم لا يصله إلا طلاب شعبه (بلا هواتف).
+  // محلي: ملف data/school.json (بلا تسجيل دخول). سحابي: جداول Supabase، بقدر الصلاحيات: المعلم لا يصله إلا طلاب شعبه (بلا هواتف).
   function finish(d) {
     var secById = {}, staffById = {};
     d.sections.forEach(function (x) { secById[x.id] = x; });
@@ -109,12 +107,13 @@ window.FG = (function () {
     if (S.local) {
       return fetch(CFG.DATA_URL + '?v=' + window.APP_BUILD).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(finish);
     }
-    var q = S.sb, teacher = S.role === 'teacher';
+    var q = S.sb, none = Promise.resolve({ data: [] }), own = has('grades.own') && S.role !== 'superadmin';
     return Promise.all([
       q.from('sections').select('*').order('sort'),
-      teacher ? q.rpc('my_students') : q.from('students').select('*').order('name').range(0, 4999),
-      teacher ? Promise.resolve({ data: [] }) : S.role === 'supervisor' ? q.rpc('supervisor_staff') : q.from('staff').select('*').order('name').range(0, 999),
-      teacher ? q.from('teacher_classes').select('section_id,subject').eq('user_id', S.user.id) : Promise.resolve({ data: [] }),
+      has('students.view') ? q.from('students').select('*').order('name').range(0, 4999) : own ? q.rpc('my_students') : none,
+      // جدول العاملين فيه أرقام الهويات، فمن لا يحق له ملف العامل يقرأ القائمة من supervisor_staff
+      !has('staff.view') ? none : has('staff.private') || (S.legacy && S.role === 'registrar') ? q.from('staff').select('*').order('name').range(0, 999) : q.rpc('supervisor_staff'),
+      own ? q.from('teacher_classes').select('section_id,subject').eq('user_id', S.user.id) : none,
     ]).then(function (r) {
       S.assign = rows(r[3]);
       return finish({
@@ -135,6 +134,7 @@ window.FG = (function () {
   function parseHash() {
     var h = location.hash.replace(/^#\/?/, ''), q = {}, i = h.indexOf('?');
     if (i > -1) { h.slice(i + 1).split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) q[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); }); h = h.slice(0, i); }
+    if (h === 'affairs') { h = 'students'; q.tab = q.tab || 'today'; }   // رابط قديم: «شؤون الطلاب» صارت تبويبات في «الطلاب»
     return { page: h || 'home', q: q };
   }
   function go(page, q) {
@@ -181,7 +181,7 @@ window.FG = (function () {
   }
   function shownName(email) { var suf = '@' + loginDomain(); email = String(email || ''); return email.slice(-suf.length) === suf ? email.slice(0, -suf.length) : email; }
   function validUser(u) { return /^[a-z0-9._-]+$/.test(u) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u); }
-  function resetSession() { S.mustChange = false; S.user = S.profile = S.role = S.data = null; S.roles = []; S.assign = []; remember(null); el('userbar').innerHTML = ''; }
+  function resetSession() { S.mustChange = false; S.user = S.profile = S.role = S.data = null; S.roles = []; S.access = {}; S.groups = []; S.assign = []; remember(null); el('userbar').innerHTML = ''; }
   function showLogin(msg) {
     resetSession(); setAuthMode(true);
     el('app').innerHTML = '<form class="card login" id="login-form"><h2>تسجيل الدخول</h2><p class="save-state">أدخل بيانات حسابك في لوحة إدارة المركز.</p>' +
@@ -233,13 +233,28 @@ window.FG = (function () {
     el('app').innerHTML = '<div class="card login"><h2>حسابك بانتظار التفعيل</h2><p>تم إنشاء الحساب، لكن الإدارة لم تحدّد صلاحياتك بعد. تواصل مع مدير النظام ثم أعد تحميل الصفحة.</p><button class="btn" id="logout-btn2">تسجيل الخروج</button></div>';
     el('logout-btn2').onclick = function () { S.sb.auth.signOut(); };
   }
+  // صلاحيات المستخدم وأسماء المجموعات. قبل تشغيل الملف 17 يعمل الموقع بالأدوار الأساسية وصلاحياتها المعتادة
+  function loadAccess() {
+    var base = Object.keys(FG.PERM_DEFAULTS).map(function (k) { return { key: k, name: ROLES[k], perms: FG.PERM_DEFAULTS[k], builtin: true }; });
+    S.access = {}; S.groups = base; S.legacy = false;
+    if (S.role === 'pending') return Promise.resolve();
+    return Promise.all([S.sb.rpc('my_access'), S.sb.from('user_groups').select('key,name,builtin,sort').order('sort').order('name')]).then(function (r) {
+      if (r[0].error && /PGRST202|42883/.test(r[0].error.code || '')) { S.legacy = true; S.access = FG.PERM_DEFAULTS; return; }
+      S.access = r[0].error ? rows(r[0]) : r[0].data; S.groups = rows(r[1]);
+      S.groups.forEach(function (g) { ROLES[g.key] = g.name; });
+    });
+  }
+  // المجموعات بصيغة خيارات [مفتاح، اسم]، ثم المدير العام
+  function groupOptions() { return S.groups.map(function (g) { return [g.key, g.name]; }).concat([['superadmin', ROLES.superadmin]]); }
   function afterLogin(session) {
     S.user = session.user; setAuthMode(true);
     el('app').innerHTML = '<div class="loading">جارٍ التحقق من الحساب…</div>';
     S.sb.from('profiles').select('*').eq('id', S.user.id).single().then(function (r) {
       if (r.error) throw new Error(r.error.message);
       S.profile = r.data; S.role = r.data.role;
-      S.roles = [S.role].concat(S.role === 'pending' ? [] : (r.data.extra_roles || []).filter(function (x) { return x !== r.data.role && ROLES[x]; }));
+      return loadAccess();
+    }).then(function () {
+      S.roles = [S.role].concat(S.role === 'pending' ? [] : (S.profile.extra_roles || []).filter(function (x) { return x !== S.role && S.access[x]; }));
       if (S.roles.indexOf(remembered()) > -1) S.role = remembered();
       S.role = roleFor(parseHash().page) || S.role;
       if (S.profile.must_change_password) return showChangePassword(true);
@@ -270,5 +285,5 @@ window.FG = (function () {
     S.sb.auth.getSession().then(function (r) { if (r.data.session) afterLogin(r.data.session); else showLogin(); });
   }
 
-  return { toEmail: toEmail, shownName: shownName, validUser: validUser, CFG: CFG, S: S, can: can, savers: savers, ROLES: ROLES, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
+  return { toEmail: toEmail, shownName: shownName, validUser: validUser, CFG: CFG, S: S, can: can, has: has, NAV: NAV, groupOptions: groupOptions, savers: savers, ROLES: ROLES, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
 })();

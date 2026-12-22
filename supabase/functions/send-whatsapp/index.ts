@@ -1,4 +1,4 @@
-// رسائل واتساب لأولياء الأمور عبر خدمة SendWhats، من «شؤون الطلاب». للمدير العام والسكرتارية فقط.
+// رسائل واتساب لأولياء الأمور عبر خدمة SendWhats، من شاشة «الطلاب». للمدير العام والسكرتارية فقط.
 // لا يُرسل شيء تلقائيًا: كل إرسال بضغطة من المستخدم بعد مراجعة القائمة. وكل رسالة تُحفظ في الأرشيف (wa_messages).
 // المفتاحان السريان SENDWHATS_API_URL و SENDWHATS_API_KEY في أسرار الدالة، ولا يصلان إلى المتصفح.
 //
@@ -177,16 +177,16 @@ Deno.serve(async (req) => {
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json({ error: 'طلب غير صالح' }, 400); }
 
-  // من المنادي؟ الدور من القاعدة لا من ادعاء الصفحة: الترويسة x-act-role لا تُقبل إلا لدور ممنوح
+  // من المنادي؟ الدور وصلاحيته من القاعدة (17_permissions.sql) لا من ادعاء الصفحة: الترويسة x-act-role لا تُقبل إلا لدور ممنوح
   const url = Deno.env.get('SUPABASE_URL')!, act = typeof b.role === 'string' ? b.role : '';
   const user = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
     auth: { persistSession: false },
-    global: { headers: { Authorization: req.headers.get('Authorization') ?? '', ...(/^[a-z]+$/.test(act) ? { 'x-act-role': act } : {}) } },
+    global: { headers: { Authorization: req.headers.get('Authorization') ?? '', ...(/^[a-z0-9]+$/.test(act) ? { 'x-act-role': act } : {}) } },
   });
   const { data: me } = await user.auth.getUser((req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, ''));
   if (!me?.user) return json({ error: 'غير مسجّل الدخول' }, 401);
-  const { data: role, error: roleErr } = await user.rpc('my_role');
-  if (roleErr || (role !== 'superadmin' && role !== 'registrar')) return json({ error: 'الرسائل للمدير العام والسكرتارية فقط' }, 403);
+  const { data: may, error: mayErr } = await user.rpc('has_perm', { p: 'affairs.messages' });
+  if (mayErr || may !== true) return json({ error: 'لا تملك صلاحية إرسال الرسائل' }, 403);
 
   const api = (Deno.env.get('SENDWHATS_API_URL') ?? '').replace(/\/+$/, ''), key = Deno.env.get('SENDWHATS_API_KEY') ?? '';
   if (b.action === 'status') return json({ ready: !!(api && key) });

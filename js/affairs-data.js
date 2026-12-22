@@ -1,5 +1,5 @@
-// شؤون الطلاب: ما تشترك فيه التبويبات (F.AFF): التحميل، والأيام، والحالات، واختيار الطالب، والتعديلات غير المحفوظة.
-// الجداول والصلاحيات في supabase/16_student_affairs.sql. الملفات: affairs (التبويبات وسجل الطالب)، affairs-attendance، affairs-records، messages.
+// شاشة «الطلاب»: ما تشترك فيه تبويبات الحضور والإجازات والأذونات والمخالفات والرسائل (F.AFF): التحميل، والأيام، والحالات، واختيار الطالب، والتعديلات غير المحفوظة.
+// الجداول والصلاحيات في supabase/16_student_affairs.sql. الملفات: students (القائمة وبطاقة البيانات)، affairs (التبويبات وملف الطالب)، affairs-attendance، affairs-records، messages.
 (function () {
   var F = FG, esc = F.esc, U = F.AFF = {};
   var sb = function () { return F.S.sb; };
@@ -13,13 +13,13 @@
   U.PERMITS = { late: 'تأخير', exit: 'مغادرة' };
   U.DISC = { violation: 'مخالفة', warning: 'إنذار' };
   U.stTag = function (s) { return '<span class="tag ' + U.ST[s].c + '">' + U.ST[s].t + '</span>'; };
-  U.canWrite = function () { return F.S.role === 'superadmin' || F.S.role === 'registrar'; };
+  U.can = function (what) { return F.has('affairs.' + what); };   // attendance, clear, leaves, permits, discipline, messages (js/permissions.js)
   U.opt = function (v, l, cur) { return '<option value="' + esc(v) + '"' + (String(v) === String(cur == null ? '' : cur) ? ' selected' : '') + '>' + esc(l) + '</option>'; };
 
   // ---------- الاتصال ----------
   U.message = function (e) {
     var m = String((e && e.message) || e || '');
-    if (/schema cache|does not exist|PGRST20[25]|42P01/i.test(m + ' ' + ((e && e.code) || ''))) return 'شؤون الطلاب لم تُجهَّز في قاعدة البيانات بعد: شغّل supabase/16_student_affairs.sql في Supabase، ثم حدّث الصفحة.';
+    if (/schema cache|does not exist|PGRST20[25]|42P01/i.test(m + ' ' + ((e && e.code) || ''))) return 'الحضور والإجازات والأذونات والمخالفات والرسائل لم تُجهَّز في قاعدة البيانات بعد: شغّل supabase/16_student_affairs.sql في Supabase، ثم حدّث الصفحة.';
     if (/insufficient_privilege|permission denied|row-level security/i.test(m) || (e && e.code === '42501')) return 'لا تملك صلاحية لهذا الإجراء';
     if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'تعذّر الاتصال بالخادم';
     return m;
@@ -67,7 +67,7 @@
   U.student = function (id) { return F.S.data.students.find(function (s) { return s.id === id; }) || { id: id, name: '(طالب غير معروف)', section: '', sectionId: '', phone: '', status: '' }; };
   U.secOrder = function (s) { var x = F.S.data.secById[s.sectionId]; return x ? x.order : 9999; };
   U.bySection = function (a, b) { return U.secOrder(a) - U.secOrder(b) || byName(a, b); };
-  U.link = function (id) { var s = U.student(id); return '<a class="nm" href="#/affairs?tab=student&id=' + encodeURIComponent(id) + '">' + esc(s.name) + '</a>'; };
+  U.link = function (id) { var s = U.student(id); return '<a class="nm" href="#/students?tab=student&id=' + encodeURIComponent(id) + '">' + esc(s.name) + '</a>'; };
   U.sectionOpts = function (cur, all) { return U.opt('', all || 'كل الشعب', cur) + U.sections().map(function (x) { return U.opt(x.id, x.name, cur); }).join(''); };
 
   U.leaves = function (from, to) {

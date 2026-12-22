@@ -1,5 +1,5 @@
 -- 13: ملف الطالب الكامل (جدول student_details). شغّله بعد 12. يمكن إعادة تشغيله بأمان.
--- فيه بيانات حساسة (هوية/صحة/وضع مادي): القراءة مؤقتًا للمدير العام والمدير، والكتابة للمدير العام، حتى يُبنى نظام الصلاحيات.
+-- فيه بيانات حساسة (هوية/صحة/وضع مادي): القراءة لمن له students.file، والكتابة لمن له students.add أو students.edit (السياسات في 17_permissions.sql).
 -- الحقول معرّفة للواجهة في js/student-fields.js.
 begin;
 
@@ -51,16 +51,6 @@ alter table public.student_details enable row level security;
 revoke all on public.student_details from anon, authenticated;
 grant select, insert, update on public.student_details to authenticated;
 grant select, insert, update on public.student_details to service_role;
-
-drop policy if exists student_details_read on public.student_details;
-create policy student_details_read on public.student_details for select to authenticated
-  using ((select public.my_role()) in ('superadmin', 'manager'));
-drop policy if exists student_details_insert on public.student_details;
-create policy student_details_insert on public.student_details for insert to authenticated
-  with check ((select public.my_role()) = 'superadmin');
-drop policy if exists student_details_update on public.student_details;
-create policy student_details_update on public.student_details for update to authenticated
-  using ((select public.my_role()) = 'superadmin') with check ((select public.my_role()) = 'superadmin');
 
 create or replace function public.student_details_touch() returns trigger
 language plpgsql set search_path = '' as $$

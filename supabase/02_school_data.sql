@@ -50,12 +50,8 @@ grant select on public.sections, public.staff, public.students to authenticated;
 -- الاستيراد (tools/import-supabase.mjs) يعمل بدور service_role ويحتاج هذه الصلاحيات.
 grant select, insert, update on public.sections, public.staff, public.students to service_role;
 
--- الشعب: كل حساب مفعّل. الطلاب (بهواتفهم) والعاملون: المدير العام والمدير والسكرتارية فقط.
+-- الشعب: كل حساب مفعّل. الطلاب والعاملون: حسب الصلاحيات في 17_permissions.sql، وقبله لا يقرؤهم أحد.
 drop policy if exists sections_read on public.sections;
 create policy sections_read on public.sections for select to authenticated using ((select public.my_role()) <> 'pending');
-drop policy if exists staff_read on public.staff;
-create policy staff_read on public.staff for select to authenticated using ((select public.my_role()) in ('superadmin', 'manager', 'registrar'));
-drop policy if exists students_read on public.students;
-create policy students_read on public.students for select to authenticated using ((select public.my_role()) in ('superadmin', 'manager', 'registrar'));
 
 commit;

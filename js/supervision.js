@@ -6,8 +6,8 @@
   var ui = { stat: '', t: '', sup: '', m: '', st: '' };   // فلاتر القائمة تبقى عند الرجوع من التقرير
 
   // ---------- أدوات مشتركة ----------
-  U.canWrite = function () { return F.S.role === 'supervisor' || F.S.role === 'superadmin'; };
-  U.canApprove = function () { return F.S.role === 'manager' || F.S.role === 'superadmin'; };
+  U.canWrite = function () { return F.has('supervision.write'); };
+  U.canApprove = function () { return F.has('supervision.approve'); };
   U.teachers = function () { return F.S.data.staff.filter(function (p) { return p.isTeacher && p.status === 'نشط'; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); }); };
   U.teacherName = function (id) { var t = F.S.data.staffById[id]; return t ? t.name : '—'; };
   U.opt = function (v, l, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(l) + '</option>'; };

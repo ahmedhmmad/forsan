@@ -1,20 +1,25 @@
-// شاشة «شؤون الطلاب»: التبويبات المترابطة وسجل الطالب الموحّد. مسارها #/affairs?tab=…
+// شاشة «الطلاب»: التبويبات (القائمة والحضور وما يتصل بهما) وملف الطالب الموحّد. مسارها #/students?tab=…
 (function () {
   var F = FG, esc = F.esc, n = F.n, U = F.AFF, sb = function () { return F.S.sb; };
-  // [المفتاح، العنوان، للكتابة فقط]
-  var TABS = [['today', 'اليوم'], ['month', 'كشف الشهر'], ['leaves', 'الإجازات'], ['permits', 'الأذونات'], ['discipline', 'المخالفات'], ['messages', 'الرسائل', true], ['summary', 'التقارير']];
+  // [المفتاح، العنوان، الصلاحية إن لزمت غير الاطلاع]
+  var TABS = [['list', 'قائمة الطلاب'], ['today', 'الحضور اليومي'], ['month', 'كشف الشهر'], ['leaves', 'الإجازات'], ['permits', 'الأذونات'], ['discipline', 'المخالفات'], ['messages', 'الرسائل', 'messages'], ['summary', 'تقارير الحضور']];
   var draw = 0;   // رقم آخر رسم: نتيجة تبويب تركه المستخدم لا تُعرض فوق ما بعده
 
-  F.register('affairs', function (app, q) {
-    var tabs = TABS.filter(function (t) { return !t[2] || U.canWrite(); }), tab = q.tab === 'student' || tabs.some(function (t) { return t[0] === q.tab; }) ? q.tab : 'today', me = ++draw;
-    var head = '<div class="page-head no-print"><div><h2>شؤون الطلاب</h2><p>الحضور والإجازات والأذونات والمخالفات، ورسائل أولياء الأمور</p></div></div>';
-    if (F.S.local) { app.innerHTML = head + '<div class="card empty">شؤون الطلاب تحتاج الربط بـ Supabase (docs/SETUP.md).</div>'; return; }
-    app.innerHTML = head + '<div class="tabs af-tabs no-print" role="tablist">' + tabs.map(function (t) {
-      return '<a class="tab" role="tab" href="#/affairs?tab=' + t[0] + '" aria-selected="' + (t[0] === tab) + '">' + t[1] + '</a>';
-    }).join('') + '</div><div class="af-say" id="af-say" role="status" hidden></div><div id="af-box" class="af"><div class="loading">جارٍ التحميل…</div></div>';
-    var box = app.querySelector('#af-box'), stage = document.createElement('div');
+  // القائمة لكل من يفتح الشاشة، وبقية التبويبات لمن يطّلع على الحضور (وتحتاج Supabase)
+  function hasRecords() { return !F.S.local && F.can('affairs'); }
+
+  F.register('students', function (app, q) {
+    var tabs = TABS.filter(function (t) { return t[0] === 'list' || (hasRecords() && (!t[2] || U.can(t[2]))); }), me = ++draw;
+    var known = q.tab === 'student' || tabs.some(function (t) { return t[0] === q.tab; }), tab = known ? q.tab : 'list';
+    app.innerHTML = '<div class="page-head' + (tab === 'list' ? '' : ' no-print') + '"><div><h2>الطلاب</h2><p>' + (tabs.length > 1 ? 'بيانات الطلاب وحضورهم وإجازاتهم وأذوناتهم ومخالفاتهم، ورسائل أولياء الأمور' : 'سجل طلاب المركز وبيانات التواصل مع أولياء الأمور') + '</p></div><div class="actions" id="stu-actions"></div></div>' +
+      (tabs.length > 1 ? '<div class="tabs af-tabs no-print" role="tablist">' + tabs.map(function (t) {
+        return '<a class="tab" role="tab" href="#/students' + (t[0] === 'list' ? '' : '?tab=' + t[0]) + '" aria-selected="' + (t[0] === (tab === 'student' ? 'list' : tab)) + '">' + t[1] + '</a>';
+      }).join('') + '</div>' : '') + '<div class="af-say" id="af-say" role="status" hidden></div><div id="af-box" class="af"><div class="loading">جارٍ التحميل…</div></div>';
+    var box = app.querySelector('#af-box'), stage = document.createElement('div'), on = app.querySelector('.af-tabs [aria-selected=true]');
+    if (on) on.parentNode.scrollLeft += on.getBoundingClientRect().left - on.parentNode.getBoundingClientRect().left - 40;   // على الجوال: التبويب المفتوح ظاهر
+    if (tab === 'list') { F.STU.list(box, app.querySelector('#stu-actions'), !q.tab || known ? q : {}); return; }
     var fn = { today: U.todayTab, month: U.monthTab, summary: U.summaryTab, leaves: U.leavesTab, permits: U.permitsTab, discipline: U.disciplineTab, messages: F.MSG.tab, student: studentPage }[tab];
-    Promise.resolve().then(function () { return fn(stage, q); }).then(function () { 
+    Promise.resolve().then(function () { return fn(stage, q); }).then(function () {
       if (me !== draw || !document.contains(box)) return;
       box.textContent = ''; box.appendChild(stage); U.dirty = stage.dirty || null;
       if (U.next) { U.say.apply(null, U.next); U.next = null; }
@@ -23,15 +28,24 @@
       .catch(function (e) { if (me === draw) box.innerHTML = '<div class="card empty">' + esc(U.message(e)) + '</div>'; });
   });
 
-  // ---------- سجل الطالب: كل ما سُجّل عنه في العام في صفحة واحدة ----------
+  // ---------- ملف الطالب: بياناته، ثم كل ما سُجّل عنه في العام، في صفحة واحدة ----------
+  // البيانات تظهر فورًا ولا تنتظر السجل، فتبقى متاحة إن تعذّر تحميله
   function studentPage(box, q) {
-    var s = F.S.data.students.find(function (x) { return x.id === q.id; }), from = U.yearStart(), to = U.addDays(from, 365);
-    if (!s) { box.innerHTML = '<div class="card empty">الطالب غير موجود. <a href="#/affairs">العودة</a></div>'; return; }
+    var s = F.S.data.students.find(function (x) { return x.id === q.id; });
+    box.innerHTML = '<p class="no-print"><a href="#/students">→ العودة إلى قائمة الطلاب</a></p>' + (s ? '<div class="card" data-card></div><div data-rec></div>' : '<div class="card empty">الطالب غير موجود.</div>');
+    if (!s) return;
+    F.STU.card(box.querySelector('[data-card]'), s);
+    var rec = box.querySelector('[data-rec]'); if (!hasRecords()) return;
+    rec.innerHTML = '<div class="loading">جارٍ تحميل سجل الحضور…</div>';
+    records(rec, s).catch(function (e) { rec.innerHTML = '<div class="card empty">' + esc(U.message(e)) + '</div>'; });
+  }
+  function records(box, s) {
+    var from = U.yearStart(), to = U.addDays(from, 365);
     function mine(t, col) { return U.all(function () { return sb().from(t).select('*').eq('student_id', s.id).gte(col, from).order(col, { ascending: false }).order('id'); }); }
     return Promise.all([
       U.all(function () { return sb().from('attendance_view').select('day,status,note,leave_reason').eq('student_id', s.id).gte('day', from).lte('day', to).order('day', { ascending: false }); }),
       mine('student_leaves', 'to_day'), mine('student_permits', 'day'), mine('discipline_records', 'day'),
-      U.canWrite() ? U.all(function () { return sb().from('wa_messages').select('id,created_at,title,body,status').contains('student_ids', [s.id]).order('created_at', { ascending: false }).order('id'); }) : [],
+      U.can('messages') ? U.all(function () { return sb().from('wa_messages').select('id,created_at,title,body,status').contains('student_ids', [s.id]).order('created_at', { ascending: false }).order('id'); }) : [],
     ]).then(function (r) {
       var att = r[0], cnt = {}, gone = att.filter(function (a) { return a.status !== 'present'; });
       att.forEach(function (a) { cnt[a.status] = (cnt[a.status] || 0) + 1; });
@@ -42,13 +56,12 @@
         ['الأذونات', 'permits', ['اليوم', 'النوع', 'الوصول', 'المغادرة', 'السبب'], r[2].map(function (p) { return [U.fullDay(p.day), U.PERMITS[p.kind], U.time(p.arrive_time), U.time(p.leave_time), p.reason]; }), 'لا أذونات.'],
         ['المخالفات والإنذارات', 'discipline', ['التاريخ', 'النوع', 'المخالفة', 'الإجراء'], r[3].map(function (d) { return [F.fmtDate(d.day), U.DISC[d.kind], d.violation, d.action]; }), 'لا مخالفات.'],
       ];
-      if (U.canWrite()) lists.push(['الرسائل إلى ولي الأمر', 'messages', ['الوقت', 'الرسالة', 'الحالة'], r[4].map(function (m) { return [F.MSG.when(m.created_at), m.title || m.body.slice(0, 60), F.MSG.status(m.status)]; }), 'لا رسائل.']);
-      function href(tab) { return '#/affairs?tab=' + tab + (tab === 'month' ? '&section=' + encodeURIComponent(s.sectionId) : '&student=' + encodeURIComponent(s.id)); }
-      box.innerHTML = '<div class="card af-stu"><div><h3>' + esc(s.name) + '</h3><p>' + esc(s.section || 'بلا شعبة') + (s.status !== 'نشط' ? ' <span class="tag red">' + esc(s.status) + '</span>' : '') + ' · ولي الأمر: ' + F.phoneCell(s.phone) + '</p></div>' +
-        '<div class="actions"><button type="button" class="btn" data-print>طباعة السجل</button>' + (U.canWrite() && s.phone && s.status === 'نشط' ? '<button type="button" class="btn" data-msg>رسالة لولي الأمر</button>' : '') + '</div></div>' +
+      if (U.can('messages')) lists.push(['الرسائل إلى ولي الأمر', 'messages', ['الوقت', 'الرسالة', 'الحالة'], r[4].map(function (m) { return [F.MSG.when(m.created_at), m.title || m.body.slice(0, 60), F.MSG.status(m.status)]; }), 'لا رسائل.']);
+      function href(tab) { return '#/students?tab=' + tab + (tab === 'month' ? '&section=' + encodeURIComponent(s.sectionId) : '&student=' + encodeURIComponent(s.id)); }
+      box.innerHTML = '<div class="af-tools af-h"><h3>الحضور والمتابعة في العام ' + esc(F.CFG.SCHOOL_YEAR) + '</h3><button type="button" class="btn" data-print>طباعة السجل</button></div>' +
         U.stats([['أيام الغياب', absent, absent ? 'red' : ''], ['مأذون أو مجاز', (cnt.excused || 0) + (cnt.leave || 0) + (cnt.suspension || 0)], ['نسبة الحضور', U.pct(present, absent)], ['الأذونات', r[2].length], ['المخالفات', r[3].length, r[3].length ? 'amber' : '']]) +
         lists.map(function (l) {
-          return '<div class="card"><h3>' + l[0] + ' (' + l[3].length + ')' + (l[1] !== 'month' && l[1] !== 'messages' && U.canWrite() && s.status === 'نشط' ? '<a class="btn sm" href="' + href(l[1]) + '">+ إضافة</a>' : l[1] === 'month' && s.sectionId ? '<a class="btn sm" href="' + href('month') + '">كشف الشعبة</a>' : '') + '</h3>' +
+          return '<div class="card"><h3>' + l[0] + ' (' + l[3].length + ')' + (l[1] !== 'month' && l[1] !== 'messages' && U.can(l[1]) && s.status === 'نشط' ? '<a class="btn sm" href="' + href(l[1]) + '">+ إضافة</a>' : l[1] === 'month' && s.sectionId ? '<a class="btn sm" href="' + href('month') + '">كشف الشعبة</a>' : '') + '</h3>' +
             (l[3].length ? U.table(l[2], l[3].map(function (x) { return x.map(esc); })) : '<p class="save-state">' + l[4] + '</p>') + '</div>';
         }).join('');
       box.querySelector('[data-print]').onclick = function () {
@@ -56,7 +69,6 @@
           lists.slice(0, 4).map(function (l) { return '<h3>' + l[0] + ' (' + l[3].length + ')</h3>' + (l[3].length ? '<table class="pr-t"><thead><tr>' + l[2].map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + l[3].map(function (x) { return '<tr>' + x.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>' : '<p>' + l[4] + '</p>'); }).join(''),
           { cls: 'af-sheet', file: 'سجل ' + s.name });
       };
-      var m = box.querySelector('[data-msg]'); if (m) m.onclick = function () { F.MSG.compose({ ids: [s.id] }); };
     });
   }
 

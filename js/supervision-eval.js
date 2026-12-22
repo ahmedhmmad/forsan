@@ -73,7 +73,7 @@
     else if (e.status === 'edit') body = '<div class="alert"><span>التقييم قيد التحرير لدى المشرف (' + rated(e) + ' من ' + N + ' بندًا)، ويصلك للاعتماد بعد إرساله.</span></div>' + view + note('ملاحظات الاعتماد', e.approver_notes);
     else if (e.status === 'review') body = view + (boss
       ? '<label class="sv-lab" for="ev-note">ملاحظات الاعتماد (تظهر للمشرف)</label><textarea id="ev-note" placeholder="ملاحظات المدير (اختياري)">' + esc(e.approver_notes) + '</textarea><div class="actions">' + btn('approved', 'اعتماد التقييم', 'primary') + btn('edit', 'إعادة للتحرير') + '</div>'
-      : '<div class="alert"><span>أُرسل التقييم، وهو بانتظار اعتماد المدير.</span></div><div class="actions">' + btn('edit', 'سحب للتحرير') + '</div>');
+      : '<div class="alert"><span>أُرسل التقييم، وهو بانتظار اعتماد المدير.</span></div>' + (U.canWrite() ? '<div class="actions">' + btn('edit', 'سحب للتحرير') + '</div>' : ''));
     else body = '<div class="alert ok"><span>' + (e.status === 'published' ? 'نُشر التقييم بتاريخ ' + U.day(e.published_at) + (e.visible ? '' : ' (مخفي عن المعلم)') : 'اعتُمد التقييم بتاريخ ' + U.day(e.approved_at) + (boss ? ' وهو جاهز للنشر' : ' وينشره المدير')) + ' — اعتمده ' + esc(e.approved_by || 'المدير') + '</span></div>' +
       view + note('ملاحظات الاعتماد', e.approver_notes) + '<div class="actions no-print"><button type="button" class="btn" data-print>طباعة</button>' +
       (boss ? (e.status === 'approved' ? btn('published', 'نشر التقييم', 'primary') + btn('edit', 'إعادة للتحرير') : btn('edit', 'إعادة فتح للتحرير')) : '') + '</div>';
@@ -136,7 +136,7 @@
     box.onclick = function (e) { if (e.target.closest('[data-print]')) U.printEval(r); };
   }
   U.resultsTab = function (box, q) {
-    var admin = F.S.role === 'superadmin';
+    var admin = F.has('supervision.settings');
     return Promise.all([sb().rpc('eval_results').then(U.ok), admin ? sb().from('supervision_settings').select('*').eq('id', 1).single().then(U.ok) : null,
       admin ? U.all(function () { return sb().from('teacher_evals').select('staff_id,visible').eq('status', 'published').order('staff_id'); }) : null]).then(function (r) {
       var one = q.teacher && r[0].filter(function (x) { return x.staff_id === q.teacher; })[0];
@@ -165,6 +165,7 @@
     app.innerHTML = '<div class="sv" id="sv-box"><div class="loading">جارٍ التحميل…</div></div>';
     var box = app.querySelector('#sv-box');
     sb().rpc('eval_results').then(U.ok).then(function (r) {
+      r = r.filter(function (x) { return x.staff_id === F.S.profile.staff_id; });   // من يطّلع على تقييمات غيره تصله كلها
       if (r.length) resultPage(box, r[0]);
       else box.innerHTML = '<div class="page-head"><div><h2>تقييمي</h2></div></div><div class="card empty">لا يوجد تقييم منشور لك بعد.</div>';
     }).catch(function (e) { box.innerHTML = '<div class="card empty">' + esc(U.message(e)) + '</div>'; });
