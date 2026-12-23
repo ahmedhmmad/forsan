@@ -1,4 +1,4 @@
-// مربو الفصول (supabase/19_homeroom.sql): صفحة تسجيل حضور الشعبة لليوم، وتبويب إدارتهم في شاشة «الطلاب».
+// مربو الفصول (supabase/19_homeroom.sql): صفحة تسجيل حضور الشعبة لليوم أو ليوم سابق، وتبويب إدارتهم في شاشة «الطلاب».
 // الصفحة نفسها بطريقتين: #/homeroom بالحساب، و #/homeroom?k=… بالرابط السري بلا تسجيل دخول (core.boot يفتحها عبر F.HR.open).
 (function () {
   var F = FG, esc = F.esc, U = F.AFF, MARKS = ['present', 'absent', 'excused'];
@@ -7,21 +7,30 @@
   function base() { return location.origin + location.pathname + '#/homeroom'; }
 
   // ---------- صفحة المربي ----------
-  function open(app, token) {
+  // day: فارغ لليوم الحالي
+  function step(day, k) { do { day = U.addDays(day, k); } while (U.isOff(day)); return day; }
+  function open(app, token, day) {
     var cards = [];
     app.innerHTML = '<div class="af hr-page"><div class="loading">جارٍ تحميل كشف الشعبة…</div></div>';
     var box = app.firstChild;
-    call(token ? 'homeroom_link_sheet' : 'homeroom_sheet', token ? { p_token: token } : {}).then(function (sh) {
+    call(token ? 'homeroom_link_sheet' : 'homeroom_sheet', Object.assign(token ? { p_token: token } : {}, day ? { p_day: day } : {})).then(function (sh) {
       if (!box.isConnected) return;
+      var today = sh.today || sh.day, next = step(sh.day, 1);
       box.innerHTML = '<div class="page-head"><div><h2>حضور شعبتي</h2><p>' + esc([sh.name, U.fullDay(sh.day)].filter(Boolean).join(' · ')) + '</p></div></div>' +
-        (U.isOff(sh.day) ? '<div class="alert hr-off"><span>اليوم عطلة أسبوعية في المركز. سجّل الحضور إن كان يوم دوام بديلًا.</span></div>' : '');
+        '<div class="filters"><div class="af-day"><button type="button" class="btn" data-go="' + step(sh.day, -1) + '" aria-label="اليوم السابق">السابق</button><label class="field"><span>' + esc(U.dayName(sh.day)) + (sh.day === today ? ' (اليوم)' : '') + '</span><input type="date" data-day value="' + sh.day + '" max="' + today + '"></label>' +
+          '<button type="button" class="btn" data-go="' + next + '" aria-label="اليوم التالي"' + (next > today ? ' disabled' : '') + '>التالي</button>' + (sh.day === today ? '' : '<button type="button" class="btn" data-go="">اليوم</button>') + '</div></div>' +
+        (U.isOff(sh.day) ? '<div class="alert hr-off"><span>هذا اليوم عطلة أسبوعية في المركز. سجّل الحضور إن كان يوم دوام بديلًا.</span></div>' : '');
+      var inp = box.querySelector('[data-day]');
+      function go(d) { if (U.leave()) open(app, token, d); else inp.value = sh.day; }
+      box.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(b.dataset.go); }; });
+      inp.onchange = function () { if (!U.isDay(inp.value) || inp.value > today) inp.value = sh.day; else go(inp.value); };
       if (!sh.sections.length) { box.insertAdjacentHTML('beforeend', '<div class="card empty">لا توجد شعبة مسندة إليك. اطلب من إدارة المركز إسناد شعبتك إليك' + (token ? '.' : ' وربط حسابك بسجلك في العاملين.') + '</div>'); return; }
       sh.sections.forEach(function (sec) { var el = document.createElement('div'); el.className = 'card'; box.appendChild(el); cards.push(card(el, sec, sh.day, token)); });
       U.dirty = function () { return box.isConnected && cards.some(function (c) { return c.dirty(); }); };
     }).catch(function (e) {
       if (!box.isConnected) return;
       box.innerHTML = '<div class="card empty"><p>' + esc(message(e)) + '</p><button type="button" class="btn">إعادة المحاولة</button></div>';
-      box.querySelector('button').onclick = function () { open(app, token); };
+      box.querySelector('button').onclick = function () { open(app, token, day); };
     });
   }
 
@@ -38,7 +47,7 @@
     function say(text, ok) { var m = el.querySelector('[data-say]'); m.className = 'alert' + (ok ? ' ok' : ''); m.hidden = !text; m.textContent = text; }
     function draw(done) {
       reset();
-      el.innerHTML = '<h3><span>' + esc(sec.name) + '</span>' + (sec.recorded ? '<small>سجّلها: ' + esc(sec.recorded_by || '—') + '</small>' : '<span class="tag amber">لم تُسجَّل اليوم</span>') + '</h3>' +
+      el.innerHTML = '<h3><span>' + esc(sec.name) + '</span>' + (sec.recorded ? '<small>سجّلها: ' + esc(sec.recorded_by || '—') + '</small>' : '<span class="tag amber">لم تُسجَّل</span>') + '</h3>' +
         (sec.students.length ? '<p class="save-state">' + (sec.recorded ? 'غيّر ما يلزم ثم احفظ.' : 'كل الطلاب حاضرون ما لم تغيّر علامتهم. غيّر علامة الغائب ثم احفظ.') + '</p><div class="af-roll">' + sec.students.map(function (s, i) {
           var c = cur[s.id];
           return '<div class="af-row" data-row="' + esc(s.id) + '"><span class="num">' + (i + 1) + '</span><div><b class="nm">' + esc(s.name) + '</b>' + (s.leave ? ' <span class="tag gray">' + U.ST[s.leave].t + '</span>' : '') + '</div>' +
@@ -63,12 +72,12 @@
       say('');
     }
     function save() {
-      if (!sec.recorded && U.isOff(day) && !confirm('اليوم عطلة أسبوعية. هل تريد تسجيل الحضور فيه؟')) return;
+      if (!sec.recorded && U.isOff(day) && !confirm(U.fullDay(day) + ' عطلة أسبوعية. هل تريد تسجيل الحضور فيه؟')) return;
       var marks = changed().map(function (s) { var c = cur[s.id], m = { id: s.id, status: c.mark }; if (c.mark !== 'present' && c.note.trim() !== was[s.id].note) m.note = c.note.trim(); return m; });
       var a = { p_section: sec.id, p_day: day, p_marks: marks, p_roll: sec.students.map(function (s) { return s.id; }) }; if (token) a.p_token = token;
       var btn = el.querySelector('[data-save]'); btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; el.inert = true;
       call(token ? 'homeroom_link_save' : 'homeroom_save', a).then(function (sh) {
-        el.inert = false; sec = sh.sections.find(function (x) { return x.id === sec.id; }) || sec; draw('حُفظ حضور ' + sec.name + ' لهذا اليوم.');
+        el.inert = false; sec = sh.sections.find(function (x) { return x.id === sec.id; }) || sec; draw('حُفظ حضور ' + sec.name + ' ليوم ' + U.fullDay(day) + '.');
       }).catch(function (e) { el.inert = false; refresh(); say('لم يُحفظ الحضور: ' + message(e)); });
     }
     draw();
@@ -80,10 +89,10 @@
     var d = F.S.data;
     return call('homeroom_admin', {}).catch(function (e) { throw new Error(message(e)); }).then(function (rows) {
       var staff = d.staff.filter(function (p) { return p.status === 'نشط'; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
-      box.innerHTML = '<div class="card"><h3>الطريقة الأولى: رابط مع تسجيل الدخول</h3><p>رابط واحد لكل المربين. يدخل المربي بحسابه فتفتح شعبته مباشرة، ويسجّل حضور اليوم الحالي فقط.</p>' +
+      box.innerHTML = '<div class="card"><h3>الطريقة الأولى: رابط مع تسجيل الدخول</h3><p>رابط واحد لكل المربين. يدخل المربي بحسابه فتفتح شعبته مباشرة، ويسجّل حضور اليوم أو أي يوم سابق.</p>' +
           '<div class="hr-link"><input type="text" readonly dir="ltr" value="' + esc(base()) + '" aria-label="رابط المربين"><button type="button" class="btn primary" data-copy>نسخ الرابط</button></div>' +
           '<p class="save-state">يلزم كل مربٍّ حساب مفعّل مربوط بسجله من شاشة <a href="#/users">المستخدمون</a>، وإسناد شعبته إليه أدناه.</p></div>' +
-        '<div class="card"><h3>الطريقة الثانية: رابط سري بلا كلمة مرور</h3><p>رابط خاص بكل مربٍّ، لا يعمل حتى تصدره من الجدول. كل من يصله الرابط يرى أسماء طلاب الشعبة ويغيّر حضور اليوم، فأرسله إلى صاحبه وحده، وألغه إن تسرّب.</p></div>' +
+        '<div class="card"><h3>الطريقة الثانية: رابط سري بلا كلمة مرور</h3><p>رابط خاص بكل مربٍّ، لا يعمل حتى تصدره من الجدول. كل من يصله الرابط يرى أسماء طلاب الشعبة ويغيّر حضورها، فأرسله إلى صاحبه وحده، وألغه إن تسرّب.</p></div>' +
         '<div class="card" data-new hidden></div>' +
         U.table(['الشعبة', 'مربي الفصل', 'الحساب', 'حضور اليوم', 'الرابط السري'], rows.map(function (r) {
           var sec = d.secById[r.section_id] || { name: r.section_id }, p = d.staffById[r.staff_id], on = p && p.status === 'نشط';

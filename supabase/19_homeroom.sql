@@ -1,9 +1,9 @@
--- 19: مربو الفصول: كل مربٍّ يسجّل حضور شعبته لليوم الحالي من صفحة مخصوصة. شغّله بعد 17. يمكن إعادة تشغيله بأمان.
+-- 19: مربو الفصول: كل مربٍّ يسجّل حضور شعبته من صفحة مخصوصة، لليوم أو ليوم سابق. شغّله بعد 17. يمكن إعادة تشغيله بأمان.
 -- يضيف دوال وجدولًا واحدًا للروابط السرية، ولا يغيّر أي بيانات عند تشغيله ولا يحذف.
 -- الشعبة لمن هو مربيها في sections.homeroom_staff_id، ما دام سجله في العاملين «نشط». الدخول بطريقتين:
 --   أ) حساب مفعّل مربوط بسجل العامل (profiles.staff_id): homeroom_sheet و homeroom_save.
 --   ب) رابط سري يصدره المدير العام: homeroom_link_sheet و homeroom_link_save. لا رابط يعمل قبل إصداره.
--- لا يخرج منها إلا أسماء طلاب الشعبة وعلامات اليوم: بلا هواتف ولا سبب الإجازة.
+-- لا يخرج منها إلا أسماء طلاب الشعبة وعلاماتهم: بلا هواتف ولا سبب الإجازة.
 begin;
 
 do $$ begin
@@ -42,26 +42,32 @@ begin
   return v;
 end $$;
 
-create or replace function homeroom_private.sheet(p_staff text) returns jsonb language sql stable set search_path = '' as $$
-  select jsonb_build_object('day', homeroom_private.today(), 'name', coalesce((select name from public.staff where id = p_staff), ''), 'sections', coalesce((
+-- الصيغ السابقة بلا يوم (قبل السماح بالأيام السابقة)
+drop function if exists public.homeroom_sheet();
+drop function if exists public.homeroom_link_sheet(text);
+drop function if exists homeroom_private.sheet(text);
+
+create or replace function homeroom_private.sheet(p_staff text, p_day date) returns jsonb language sql stable set search_path = '' as $$
+  select jsonb_build_object('day', p_day, 'today', homeroom_private.today(), 'name', coalesce((select name from public.staff where id = p_staff), ''), 'sections', coalesce((
     select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name,
-      'recorded_by', (select max(a.recorded_by) from public.attendance a where a.section_id = c.id and a.day = homeroom_private.today()),
-      'recorded', exists (select 1 from public.attendance a where a.section_id = c.id and a.day = homeroom_private.today()),
+      'recorded_by', (select max(a.recorded_by) from public.attendance a where a.section_id = c.id and a.day = p_day),
+      'recorded', exists (select 1 from public.attendance a where a.section_id = c.id and a.day = p_day),
       'students', coalesce((
         select jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'mark', a.status, 'note', coalesce(a.note, ''),
-          'leave', (select l.kind from public.student_leaves l where l.student_id = s.id and homeroom_private.today() between l.from_day and l.to_day order by (l.kind = 'suspension') desc limit 1)) order by s.name)
-        from public.students s left join public.attendance a on a.student_id = s.id and a.day = homeroom_private.today()
+          'leave', (select l.kind from public.student_leaves l where l.student_id = s.id and p_day between l.from_day and l.to_day order by (l.kind = 'suspension') desc limit 1)) order by s.name)
+        from public.students s left join public.attendance a on a.student_id = s.id and a.day = p_day
         where s.section_id = c.id and s.status = 'نشط'), '[]')) order by c.sort)
     from public.sections c where c.homeroom_staff_id = p_staff), '[]'))
 $$;
 
--- p_marks ما غيّره المربي فقط، و p_roll من رآهم في الكشف: أول تسجيل لليوم يجعل بقيتهم حاضرين (كما في attendance_save بالملف 17)
+-- p_marks ما غيّره المربي فقط، و p_roll من رآهم في الكشف: أول تسجيل لليوم المختار يجعل بقيتهم حاضرين (كما في attendance_save بالملف 17)
 create or replace function homeroom_private.save(p_staff text, p_who text, p_section text, p_day date, p_marks jsonb, p_roll jsonb) returns jsonb
 language plpgsql set search_path = '' as $$
 declare m jsonb; fresh boolean;
 begin
   if not exists (select 1 from public.sections where id = p_section and homeroom_staff_id = p_staff) then raise exception 'لم تعد هذه الشعبة مسندة إليك. حدّث الصفحة.'; end if;
-  if p_day is distinct from homeroom_private.today() then raise exception 'بدأ يوم جديد بعد أن فتحت الكشف. حدّث الصفحة ثم سجّل حضور اليوم.'; end if;
+  if p_day is null then raise exception 'اختر اليوم'; end if;
+  if p_day > homeroom_private.today() then raise exception 'لا يُسجَّل الحضور ليوم لم يأتِ بعد'; end if;
   if jsonb_typeof(p_marks) is distinct from 'array' or jsonb_typeof(p_roll) is distinct from 'array' then raise exception 'بيانات الحضور غير صالحة'; end if;
   fresh := not exists (select 1 from public.attendance where section_id = p_section and day = p_day);
   for m in select * from jsonb_array_elements(p_marks) loop
@@ -80,32 +86,32 @@ begin
     from public.students s where s.section_id = p_section and s.status = 'نشط' and p_roll ? s.id
     on conflict (student_id, day) do nothing;
   end if;
-  return homeroom_private.sheet(p_staff);
+  return homeroom_private.sheet(p_staff, p_day);
 end $$;
 revoke all on all functions in schema homeroom_private from public, anon, authenticated;
 
 -- ---------- أ) بالحساب ----------
-create or replace function public.homeroom_sheet() returns jsonb language sql stable security definer set search_path = '' as $$ select homeroom_private.sheet(homeroom_private.me()) $$;
+create or replace function public.homeroom_sheet(p_day date default null) returns jsonb language sql stable security definer set search_path = '' as $$ select homeroom_private.sheet(homeroom_private.me(), coalesce(p_day, homeroom_private.today())) $$;
 create or replace function public.homeroom_save(p_section text, p_day date, p_marks jsonb, p_roll jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v text := homeroom_private.me();
 begin
   if v is null then raise insufficient_privilege; end if;
   return homeroom_private.save(v, (select name from public.staff where id = v), p_section, p_day, p_marks, p_roll);
 end $$;
-revoke all on function public.homeroom_sheet() from public, anon;
+revoke all on function public.homeroom_sheet(date) from public, anon;
 revoke all on function public.homeroom_save(text, date, jsonb, jsonb) from public, anon;
-grant execute on function public.homeroom_sheet() to authenticated;
+grant execute on function public.homeroom_sheet(date) to authenticated;
 grant execute on function public.homeroom_save(text, date, jsonb, jsonb) to authenticated;
 
 -- ---------- ب) بالرابط السري (بلا تسجيل دخول) ----------
-create or replace function public.homeroom_link_sheet(p_token text) returns jsonb language plpgsql security definer set search_path = '' as $$
-begin return homeroom_private.sheet(homeroom_private.by_token(p_token)); end $$;
+create or replace function public.homeroom_link_sheet(p_token text, p_day date default null) returns jsonb language plpgsql security definer set search_path = '' as $$
+begin return homeroom_private.sheet(homeroom_private.by_token(p_token), coalesce(p_day, homeroom_private.today())); end $$;
 create or replace function public.homeroom_link_save(p_token text, p_section text, p_day date, p_marks jsonb, p_roll jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v text := homeroom_private.by_token(p_token);
 begin return homeroom_private.save(v, (select name from public.staff where id = v) || ' (رابط)', p_section, p_day, p_marks, p_roll); end $$;
-revoke all on function public.homeroom_link_sheet(text) from public;
+revoke all on function public.homeroom_link_sheet(text, date) from public;
 revoke all on function public.homeroom_link_save(text, text, date, jsonb, jsonb) from public;
-grant execute on function public.homeroom_link_sheet(text) to anon, authenticated;
+grant execute on function public.homeroom_link_sheet(text, date) to anon, authenticated;
 grant execute on function public.homeroom_link_save(text, text, date, jsonb, jsonb) to anon, authenticated;
 
 -- ---------- الإدارة: المدير العام وحده ----------

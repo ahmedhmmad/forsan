@@ -154,7 +154,7 @@
       return CATALOG.map(function (s) { var k = s[1].filter(function (p) { return w.indexOf(p[0]) > -1; }).length; return k ? '<span class="tag gray">' + esc(s[0]) + ' ' + k + '/' + s[1].length + '</span>' : ''; }).filter(Boolean).join(' ') || '<span class="save-state">بلا صلاحيات</span>';
     }
     box.innerHTML = '<div class="pm-top"><p class="save-state">لكل مجموعة صلاحيات يأخذها كل من يُنسب إليها. تعديل المجموعة يسري على حساباتها فورًا، ويظهر لمن هو داخل الموقع عند تحديث الصفحة.</p><button type="button" class="btn primary" data-new>+ مجموعة جديدة</button></div>' +
-      '<div class="table-wrap"><table class="t"><thead><tr><th>المجموعة</th><th>الحسابات</th><th>الصلاحيات</th><th></th></tr></thead><tbody>' +
+      '<div class="table-wrap u-wrap"><table class="t g-table"><thead><tr><th>المجموعة</th><th>الحسابات</th><th>الصلاحيات</th><th></th></tr></thead><tbody>' +
       '<tr><td class="nm">' + esc(F.ROLES.superadmin) + '</td><td class="pm-n">' + accounts(profiles.filter(function (p) { return p.role === 'superadmin'; }).length) + '</td><td>كل الصلاحيات، ومعها إدارة المستخدمين والمجموعات والنسخ الاحتياطي</td><td><span class="save-state">لا تُعدَّل</span></td></tr>' +
       groups.map(function (g) {
         return '<tr data-g="' + esc(g.key) + '"><td class="nm">' + esc(g.name) + (g.builtin ? '' : ' <span class="tag">جديدة</span>') + '</td><td class="pm-n">' + accounts(users(g)) + '</td><td class="pm-sum">' + summary(g) + '</td>' +
