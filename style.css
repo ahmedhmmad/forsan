@@ -788,3 +788,9 @@ dialog.im-dlg { width: min(1180px, 97vw); }
   .im-body table.t td:last-child { grid-column: 2 / -1; }
   .im-body table.t select { width: 100%; }
 }
+
+/* مربو الفصول (js/homeroom.js) */
+.hr-page { max-width: 960px; margin-inline: auto; } .hr-page > .card > .af-bar { background: linear-gradient(transparent, #fff 24%); } .hr-off { margin-bottom: 14px; }
+.hr-link { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.hr-link input { flex: 1 1 260px; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
+.af table.t select[data-assign] { width: 100%; min-width: 170px; max-width: 260px; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }

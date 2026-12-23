@@ -10,6 +10,7 @@ window.FG = (function () {
     ['reports', 'التقارير', '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12.5 16V8M17 16v-6"/>'],
     ['supervision', 'الإشراف', '<path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="M8.5 14l2.3 2.3 4.7-5"/>'],
     ['myeval', 'تقييمي', '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/>'],
+    ['homeroom', 'حضور شعبتي', '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>'],
     ['users', 'المستخدمون', '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/>'],
     ['settings', 'الإعدادات', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
   ];
@@ -17,7 +18,7 @@ window.FG = (function () {
   // الصلاحية التي تفتح كل شاشة (تكفي واحدة، و[] لكل حساب مفعّل). هذا للعرض فقط؛ الحماية الفعلية في supabase/17_permissions.sql
   // الدور مفتاح مجموعة: أساسية أو أنشأها المدير العام. قائمة الصلاحيات وأسماؤها في js/permissions.js
   var ACCESS = {
-    home: [], students: ['students.view'], affairs: ['affairs.view'], staff: ['staff.view'], grades: ['grades.view', 'grades.own'], reports: ['reports.view'],
+    home: [], homeroom: [], students: ['students.view'], affairs: ['affairs.view'], staff: ['staff.view'], grades: ['grades.view', 'grades.own'], reports: ['reports.view'],
     supervision: ['supervision.view'], myeval: ['supervision.own'], users: ['superadmin'], settings: ['superadmin'],   // affairs ليست شاشة: هي تبويبات الحضور وما بعده في «الطلاب». 'superadmin' ليست صلاحية تُمنح: للمدير العام وحده
   };
   var ICONS = {
@@ -32,6 +33,8 @@ window.FG = (function () {
     if (role === 'superadmin') return page !== 'myeval';
     return !ACCESS[page].length || ACCESS[page].some(function (k) { return (S.access[role] || []).indexOf(k) > -1; });
   }
+  // «حضور شعبتي» تفتح لكل حساب، وتظهر في القائمة لمربي شعبة فقط (js/homeroom.js)
+  function shown(page) { return page !== 'homeroom' || !!(S.data && S.profile && S.profile.staff_id && S.data.sections.some(function (x) { return x.homeroomStaffId === S.profile.staff_id; })); }
   function has(perm) { return S.role === 'superadmin' || (S.access[S.role] || []).indexOf(perm) > -1; }
   function can(page) { return !!S.role && allows(S.role, page); }
   // لمن له أكثر من دور (profiles.extra_roles): يعمل بدور واحد في كل مرة هو S.role، وكل أدواره في S.roles.
@@ -142,7 +145,7 @@ window.FG = (function () {
     location.hash = '#/' + page + qs;
   }
   function renderNav(cur) {
-    el('nav').innerHTML = NAV.filter(function (x) { return !!roleFor(x[0]); }).map(function (x) {
+    el('nav').innerHTML = NAV.filter(function (x) { return !!roleFor(x[0]) && shown(x[0]); }).map(function (x) {
       return '<a href="#/' + x[0] + '"' + (x[0] === cur ? ' aria-current="page"' : '') + '>' + svg(x[2], 22) + '<span>' + x[1] + '</span></a>';
     }).join('');
   }
@@ -270,6 +273,7 @@ window.FG = (function () {
     });
   }
 
+  function linkKey() { var r = parseHash(); return r.page === 'homeroom' ? r.q.k || '' : ''; }
   function boot() {
     var now = new Date(), c = CFG.CENTER;
     el('side-year').textContent = CFG.SCHOOL_YEAR; el('mast-year').textContent = CFG.SCHOOL_YEAR;
@@ -277,13 +281,18 @@ window.FG = (function () {
     el('mast-sub').innerHTML = [c.place, 'الفترة ' + c.shift, c.days].map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('');
     el('menu-btn').onclick = function () { document.body.classList.toggle('nav-open'); };
     el('side-scrim').onclick = function () { document.body.classList.remove('nav-open'); };
-    window.addEventListener('hashchange', route);
+    var link = linkKey();
+    window.addEventListener('hashchange', function () { if (linkKey() !== link) location.reload(); else if (!link) route(); });
     if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY) { S.local = true; S.role = 'superadmin'; S.roles = ['superadmin']; return start(); }
     if (!window.supabase) { el('app').innerHTML = '<div class="card empty">تعذّر تحميل مكتبة Supabase (تحقق من الاتصال بالإنترنت).</div>'; return; }
+    if (link) {   // رابط مربي الفصل السري: بلا حساب، ولا يمس دخولًا محفوظًا في المتصفح
+      S.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+      setAuthMode(true); FG.HR.open(el('app'), link); return;
+    }
     S.sb = FG.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { global: { fetch: roleFetch } });
     S.sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') showLogin(); });
     S.sb.auth.getSession().then(function (r) { if (r.data.session) afterLogin(r.data.session); else showLogin(); });
   }
 
-  return { toEmail: toEmail, shownName: shownName, validUser: validUser, CFG: CFG, S: S, can: can, has: has, NAV: NAV, groupOptions: groupOptions, savers: savers, ROLES: ROLES, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
+  return { toEmail: toEmail, shownName: shownName, validUser: validUser, CFG: CFG, S: S, can: can, has: has, shown: shown, NAV: NAV, groupOptions: groupOptions, savers: savers, ROLES: ROLES, esc: esc, n: n, svg: svg, ICONS: ICONS, norm: norm, fmtDate: fmtDate, el: el, download: download, csv: csv, phoneCell: phoneCell, register: register, go: go, boot: boot, plural: plural };
 })();

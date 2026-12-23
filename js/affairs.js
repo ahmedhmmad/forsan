@@ -2,7 +2,7 @@
 (function () {
   var F = FG, esc = F.esc, n = F.n, U = F.AFF, sb = function () { return F.S.sb; };
   // [المفتاح، العنوان، الصلاحية إن لزمت غير الاطلاع]
-  var TABS = [['list', 'قائمة الطلاب'], ['today', 'الحضور اليومي'], ['month', 'كشف الشهر'], ['leaves', 'الإجازات'], ['permits', 'الأذونات'], ['discipline', 'المخالفات'], ['messages', 'الرسائل', 'messages'], ['summary', 'تقارير الحضور']];
+  var TABS = [['list', 'قائمة الطلاب'], ['today', 'الحضور اليومي'], ['month', 'كشف الشهر'], ['leaves', 'الإجازات'], ['permits', 'الأذونات'], ['discipline', 'المخالفات'], ['messages', 'الرسائل', 'messages'], ['summary', 'تقارير الحضور'], ['homeroom', 'مربو الفصول', 'homeroom']];   // الأخير ليس صلاحية تُمنح: للمدير العام وحده
   var draw = 0;   // رقم آخر رسم: نتيجة تبويب تركه المستخدم لا تُعرض فوق ما بعده
 
   // القائمة لكل من يفتح الشاشة، وبقية التبويبات لمن يطّلع على الحضور (وتحتاج Supabase)
@@ -18,7 +18,7 @@
     var box = app.querySelector('#af-box'), stage = document.createElement('div'), on = app.querySelector('.af-tabs [aria-selected=true]');
     if (on) on.parentNode.scrollLeft += on.getBoundingClientRect().left - on.parentNode.getBoundingClientRect().left - 40;   // على الجوال: التبويب المفتوح ظاهر
     if (tab === 'list') { F.STU.list(box, app.querySelector('#stu-actions'), !q.tab || known ? q : {}); return; }
-    var fn = { today: U.todayTab, month: U.monthTab, summary: U.summaryTab, leaves: U.leavesTab, permits: U.permitsTab, discipline: U.disciplineTab, messages: F.MSG.tab, student: studentPage }[tab];
+    var fn = { today: U.todayTab, month: U.monthTab, summary: U.summaryTab, leaves: U.leavesTab, permits: U.permitsTab, discipline: U.disciplineTab, messages: F.MSG.tab, homeroom: F.HR.adminTab, student: studentPage }[tab];
     Promise.resolve().then(function () { return fn(stage, q); }).then(function () {
       if (me !== draw || !document.contains(box)) return;
       box.textContent = ''; box.appendChild(stage); U.dirty = stage.dirty || null;

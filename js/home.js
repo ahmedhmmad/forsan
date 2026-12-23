@@ -10,6 +10,7 @@
     var d = F.S.data, mine = F.S.assign.slice().sort(function (a, b) { return (d.secById[a.section_id] || { order: 0 }).order - (d.secById[b.section_id] || { order: 0 }).order; });
     var name = (F.S.profile && F.S.profile.full_name) || '';
     app.innerHTML = '<div class="page-head"><div><h2>مرحبًا ' + esc(name) + '</h2><p>الشعب والمواد المكلّف بها للعام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
+      (F.shown('homeroom') ? '<p><a class="btn primary" href="#/homeroom">تسجيل حضور شعبتي</a></p>' : '') +
       (mine.length ? '<div class="grid kpis">' + mine.map(function (m) {
         var sec = d.secById[m.section_id], cnt = d.students.filter(function (s) { return s.sectionId === m.section_id && s.status === 'نشط'; }).length;
         return '<a class="card kpi" style="text-decoration:none" href="#/grades?section=' + esc(m.section_id) + '&subject=' + encodeURIComponent(m.subject) + '"><div class="ic">' + F.svg(F.ICONS.grades, 26) + '</div><div><div class="lbl" style="font-size:17px;color:var(--head);font-weight:700">' + esc(sec ? sec.name : m.section_id) + '</div><div class="lbl">' + esc(m.subject) + '</div><div class="sub">' + n(cnt) + ' طالبًا — رصد الدرجات</div></div></a>';
@@ -17,7 +18,7 @@
   }
   // من لا يطّلع على الطلاب ولا يرصد: روابط الشاشات المتاحة له
   function welcome(app) {
-    var pages = F.NAV.filter(function (x) { return x[0] !== 'home' && F.can(x[0]); });
+    var pages = F.NAV.filter(function (x) { return x[0] !== 'home' && F.can(x[0]) && F.shown(x[0]); });
     app.innerHTML = '<div class="page-head"><div><h2>مرحبًا ' + esc((F.S.profile && F.S.profile.full_name) || '') + '</h2><p>العام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
       (pages.length ? '<div class="grid kpis">' + pages.map(function (x) { return '<a class="card kpi" style="text-decoration:none" href="#/' + x[0] + '"><div class="ic">' + F.svg(x[2], 26) + '</div><div><div class="lbl" style="font-size:17px;color:var(--head);font-weight:700">' + esc(x[1]) + '</div></div></a>'; }).join('') + '</div>' :
         '<div class="card empty">لا شاشات متاحة لحسابك بعد. تواصل مع الإدارة.</div>');
@@ -70,7 +71,7 @@
       [inferred, 'طالبًا شعبتهم مستنتجة من الصف والجنس (تحتاج تأكيدًا)', 'students', { flag: 'inferred' }],
       [noPhone, 'طالبًا بلا رقم هاتف صالح لولي الأمر', 'students', { flag: 'nophone' }],
       [unknownG, 'طالبًا بلا جنس مسجّل', 'students', { flag: 'nogender' }],
-      [noHome, 'شعب لم تُربط مربّيتها بسجل عامل', 'staff', {}],
+      [noHome, 'شعب لم تُربط مربّيتها بسجل عامل', F.S.role === 'superadmin' && !F.S.local ? 'students' : 'staff', F.S.role === 'superadmin' && !F.S.local ? { tab: 'homeroom' } : {}],
     ].filter(function (a) { return a[0] > 0 && F.can(a[2]); });
 
     var diffTotal = st.length - plannedTotal;
