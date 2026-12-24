@@ -776,6 +776,14 @@ button.af-c:focus-visible { outline: 3px solid rgba(27, 143, 214, .6); outline-o
   /* الأسماء في سطر واحد وأعمدة الأيام متساوية، فتكفي الصفحة شعبة من 30 طالبًا */
   .af-monthprint .pr-t { font-size: 10.5px; line-height: 1.35; } .af-monthprint .pr-t th, .af-monthprint .pr-t td { padding: 2px; text-align: center; } .af-monthprint .pr-t tr:not(.pr-gap) > :nth-child(n+3) { width: 3%; }
   .af-monthprint .pr-t td:nth-child(2) { text-align: start; white-space: nowrap; padding: 2px 6px; }
+  .af-absrep .pr-meta span { display: inline-block; margin: 0 8px; } .af-absrep .pr-t .c { text-align: center; } .af-absrep .pr-t small { color: #555; font-size: .95em; }
+  .af-absrep .pr-t tr:not(.pr-gap) > th:nth-child(1) { width: 4%; } .af-absrep .pr-t th:nth-child(2) { width: 14%; } .af-absrep .pr-t th:nth-child(n+3) { width: 8%; } .af-absrep .pr-t th:nth-child(8) { width: 42%; }
+  .af-absrep .pr-t tbody tr.total td { background: #EAF4FB; font-weight: 700; }
+  .af-notes { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; min-height: 48mm; box-sizing: border-box; }
+  .af-notesbox { break-inside: avoid; padding-top: 5mm; }
+  /* اليومي: صفحة واحدة لعشرين شعبة، ومعها الملاحظات */
+  .af-absrep.one .pr-t td { padding: 2px 7px; line-height: 1.5; } .af-absrep.one .pr-t thead .pr-gap th { height: 3mm; } .af-absrep.one .pr-t tfoot .pr-gap td { height: 2mm; } .af-absrep.one .af-notesbox { padding-top: 1mm; }
+  .af-notes div { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 9mm; min-height: 36mm; background: repeating-linear-gradient(transparent 0 calc(9mm - 1px), #c9d8e4 calc(9mm - 1px) 9mm); }
   .af-book .pr-t { font-size: 10px; } .af-book .pr-t th { padding: 4px 3px; }
   .af-signs { display: flex; justify-content: space-between; margin-top: 26px; text-align: center; break-inside: avoid; } .af-signs b, .af-signs span { display: block; line-height: 2; }
   .af-letter { font-size: 15px; line-height: 2; } .af-letter .af-quote { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; white-space: pre-line; } .af-letter .af-signs { margin-top: 60px; }

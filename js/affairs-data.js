@@ -1,5 +1,5 @@
 // شاشة «الطلاب»: ما تشترك فيه تبويبات الحضور والإجازات والأذونات والمخالفات والرسائل (F.AFF): التحميل، والأيام، والحالات، واختيار الطالب، والتعديلات غير المحفوظة.
-// الجداول والصلاحيات في supabase/16_student_affairs.sql. الملفات: students (القائمة وبطاقة البيانات)، affairs (التبويبات وملف الطالب)، affairs-attendance، affairs-records، messages.
+// الجداول والصلاحيات في supabase/16_student_affairs.sql. الملفات: students (القائمة وبطاقة البيانات)، affairs (التبويبات وملف الطالب)، affairs-attendance، affairs-report (تقرير الغياب)، affairs-records، messages.
 (function () {
   var F = FG, esc = F.esc, U = F.AFF = {};
   var sb = function () { return F.S.sb; };
