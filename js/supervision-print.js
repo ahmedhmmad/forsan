@@ -4,7 +4,7 @@
 
   // يُصغَّر الخط من 10.5 إلى 6.5pt حتى تتسع الورقة في صفحة واحدة؛ والأطول من ذلك يكمل في صفحة ثانية
   function fit(div) {
-    var max = 285 * 96 / 25.4, size = 10.5;   // A4 طوله 297mm، والباقي هامش أمان لحافة الطابعة
+    var max = 294 * 96 / 25.4, size = 10.5;   // A4 طوله 297mm (يشمل مكان الترويسة والتذييل)، والباقي هامش أمان
     div.classList.add('measure'); div.style.fontSize = size + 'pt';
     while (div.offsetHeight > max && size > 6.5) { size -= 0.25; div.style.fontSize = size + 'pt'; }
     div.classList.remove('measure');

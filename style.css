@@ -228,35 +228,56 @@ table.g tfoot td { background: #F2F8FC; font-weight: 700; color: var(--head); bo
 
 /* ===== الطباعة ===== */
 .print-only, #print-report { display: none; }
-@page { size: A4; margin: 8mm 9mm 12mm; }
+/* على الشاشة لا أثر لجدول الطباعة */
+#print-frame, #print-frame > tbody, #print-frame > tbody > tr, #print-frame > tbody > tr > td { display: contents; }
+#print-frame > thead, #print-frame > tfoot { display: none; }
+@page { size: A4; margin: 0; }
 /* صفحات التقرير: هامش صفر يُخفي ترويسة المتصفح وتذييله (التاريخ/العنوان/الرابط/الترقيم)؛ والهوامش تأتي من صفّي فراغ يتكرران في كل صفحة */
 @page report { size: A4; margin: 0; }
 @media print {
   body { background: #fff; font-size: 12.5px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   #side, #side-scrim, .actions, .filters, .chips, .tabs, .pager, .menu-btn, .masthead, .no-print { display: none !important; }
-  /* ترويسة المركز في أعلى كل مطبوع */
-  #print-lh { display: block; width: 100%; height: auto; margin: 0 0 6px; }
+  /* ترويسة المركز وتذييله في كل صفحة من أي مطبوع. ارتفاعاهما على A4 بالطول: 49mm و31mm */
+  #print-lh, #print-lf { display: block; position: fixed; left: 0; width: 100%; height: auto; }
+  #print-lh { top: 0; } #print-lf { bottom: 0; }
+  body.printing-report #print-lh, body.printing-report #print-lf { display: none; }
+  /* الشاشة المطبوعة مباشرة (زر «طباعة» وCtrl+P): صفّان فارغان يتكرران فيحجزان مكان الصورتين */
+  #main-col { display: block; }
+  #print-frame { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; }
+  #print-frame > thead { display: table-header-group; } #print-frame > tfoot { display: table-footer-group; }
+  #print-frame > tbody { display: table-row-group; } #print-frame > * > tr { display: table-row; }
+  #print-frame > * > tr > td { display: table-cell; padding: 0; vertical-align: top; }
+  #print-frame > thead > tr > td { height: 50mm; } #print-frame > tfoot > tr > td { height: 32mm; }
   #print-meta { display: block; text-align: center; color: var(--muted); font-size: 12px; margin: 0 0 8px; }
-  #app { padding: 6px 0; max-width: none; }
+  #app { padding: 6px 9mm; max-width: none; }
+  #app tr { break-inside: avoid; }
   .card, .table-wrap { box-shadow: none; }
   table.t th { position: static; }
   /* تقرير التصدير إلى PDF: يُطبع وحده */
   body.printing-report #shell, body.printing-report #side-scrim { display: none !important; }
-  body.printing-report #print-report { display: block; page: report; padding: 0 9mm; }
-  #print-report .pr-lh { display: block; width: calc(100% + 18mm); margin: 0 -9mm; height: auto; }
+  body.printing-report #print-report { display: block; page: report; }
   #print-report .pr-title { text-align: center; font-size: 22px; margin: 10px 0 2px; color: var(--head); }
   #print-report .pr-meta { text-align: center; color: var(--muted); font-size: 12px; margin: 0 0 10px; }
   .pr-t { width: 100%; border-collapse: collapse; font-size: 11.5px; }
   .pr-t thead { display: table-header-group; }
   .pr-t tfoot { display: table-footer-group; }
   .pr-t .pr-gap td, .pr-t .pr-gap th { border: 0 !important; background: none !important; padding: 0 !important; }
-  .pr-t thead .pr-gap th { height: 8mm; }
-  .pr-t tfoot .pr-gap td { height: 11mm; }
+  .pr-t thead .pr-gap th { height: 2mm; }
+  .pr-t tfoot .pr-gap td { height: 1mm; }
   .pr-t th { background: var(--sky-deep); color: #fff; padding: 6px 7px; border: 1px solid var(--sky-deep); text-align: center; }
   .pr-t td { padding: 5px 7px; border: 1px solid var(--line); }
   .pr-t tbody tr:nth-child(even) td { background: #F2F8FC; }
   .pr-t tr { break-inside: avoid; }
 }
+/* هيكل صفحة التقرير (خارج @media print لأن ورقة الإشراف تُقاس على الشاشة) */
+#print-report .pr-lh, #print-report .pr-lf { display: block; position: absolute; left: 0; width: 100%; max-width: none; height: auto; }
+#print-report .pr-lh { top: 0; } #print-report .pr-lf { bottom: 0; }
+@media print { #print-report .pr-lh, #print-report .pr-lf { position: fixed; } }
+#print-report .pr-page { width: 100%; table-layout: fixed; border-collapse: collapse; }
+#print-report .pr-page > * > tr > td { border: 0; padding: 0; vertical-align: top; text-align: start; }
+#print-report .pr-page > tbody > tr > td { padding: 0 9mm; }
+#print-report .pr-top { height: 50mm; } #print-report .pr-bot { height: 32mm; }
+#print-report.land .pr-top { height: 34mm; } #print-report.land .pr-bot { height: 22mm; }
 table.t tfoot td { background: #F2F8FC; font-weight: 700; color: var(--head); border-top: 2px solid var(--line); padding: 10px 14px; }
 table.g td.nm { min-width: 230px; white-space: nowrap; }
 
@@ -641,9 +662,8 @@ dialog.ed-dlg { width: min(880px, 96vw); max-height: 92vh; }
   .sv-crit fieldset { display: block; } .sv-crit legend { float: none; margin-bottom: 8px; } .sv-rate span { height: 44px; }
 }
 /* ورقة A4: تُقاس على الشاشة بالصنف measure ثم تُطبع بالمقاسات نفسها (لذلك هي خارج @media print) */
-#print-report.sup-sheet.measure { display: block; position: absolute; visibility: hidden; top: 0; left: 0; width: 210mm; padding: 0 9mm; }
+#print-report.sup-sheet.measure { display: block; position: absolute; visibility: hidden; top: 0; left: 0; width: 210mm; }
 .sup-sheet { line-height: 1.45; color: #22384c; }
-#print-report.sup-sheet .pr-lh { display: block; width: calc(100% + 18mm); max-width: none; margin: 0 -9mm; height: auto; }
 #print-report.sup-sheet .pr-title { font-size: 1.7em; margin: .2em 0 .3em; text-align: center; }
 .sup-sheet h3 { font-size: 1.2em; margin: .7em 0 .35em; padding-inline-start: .5em; border-inline-start: 3pt solid var(--sky); }
 .sup-sheet table { width: 100%; border-collapse: collapse; }
@@ -770,11 +790,11 @@ button.af-c:focus-visible { outline: 3px solid rgba(27, 143, 214, .6); outline-o
 @page landsheet { size: A4 landscape; margin: 0; }
 @media print {
   body.printing-report #print-report.af-sheet.land { page: landsheet; }
-  #print-report.af-sheet.land .pr-lh { width: 50%; margin: 0 auto; }
   .af-sheet .pr-t td { overflow-wrap: anywhere; }
   .af-sheet h3 { font-size: 14px; margin: 12px 0 6px; }
   /* الأسماء في سطر واحد وأعمدة الأيام متساوية، فتكفي الصفحة شعبة من 30 طالبًا */
-  .af-monthprint .pr-t { font-size: 10.5px; line-height: 1.35; } .af-monthprint .pr-t th, .af-monthprint .pr-t td { padding: 2px; text-align: center; } .af-monthprint .pr-t tr:not(.pr-gap) > :nth-child(n+3) { width: 3%; }
+  .af-monthprint .pr-t { font-size: 10px; line-height: 1.1; } .af-monthprint .pr-t th, .af-monthprint .pr-t td { padding: 0 2px; text-align: center; } .af-monthprint .pr-t tr:not(.pr-gap) > :nth-child(n+3) { width: 2.3%; }
+  .af-monthprint .pr-t tr:not(.pr-gap) > :first-child { white-space: nowrap; width: 2.5%; } #print-report.af-monthprint .pr-title { font-size: 16px; margin: 0; } #print-report.af-monthprint .pr-meta { margin: 0 0 3px; }
   .af-monthprint .pr-t td:nth-child(2) { text-align: start; white-space: nowrap; padding: 2px 6px; }
   .af-absrep .pr-meta span { display: inline-block; margin: 0 8px; } .af-absrep .pr-t .c { text-align: center; } .af-absrep .pr-t small { color: #555; font-size: .95em; }
   .af-absrep .pr-t tr:not(.pr-gap) > th:nth-child(1) { width: 4%; } .af-absrep .pr-t th:nth-child(2) { width: 14%; } .af-absrep .pr-t th:nth-child(n+3) { width: 8%; } .af-absrep .pr-t th:nth-child(8) { width: 42%; }

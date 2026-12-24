@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-<script>window.APP_BUILD = '2026-12-24.5';</script>
+<script>window.APP_BUILD = '2026-12-24.6';</script>
 <script>
   // تحميل ملفات الواجهة بترتيبها مع رقم النسخة (APP_BUILD) ليأخذ المتصفح آخر تعديل
   (function () {
@@ -32,8 +32,8 @@
   </aside>
   <div id="side-scrim"></div>
   <div id="main-col">
-    <img id="print-lh" class="print-only" src="assets/letterhead.png" alt="مركز فرسان الغد التعليمي">
-    <div id="print-meta" class="print-only"></div>
+    <img id="print-lh" class="print-only" src="assets/lh-header.png" alt="مركز فرسان الغد التعليمي">
+    <img id="print-lf" class="print-only" src="assets/lh-footer.png" alt="">
     <header class="masthead">
       <div class="mast-inner">
         <button type="button" class="menu-btn" id="menu-btn" aria-label="فتح القائمة">
@@ -52,7 +52,15 @@
       </div>
       <svg class="mast-wave" viewBox="0 0 1440 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40V18C180 -2 360 -4 540 14s360 24 540 8 270-24 360-12v30Z" fill="var(--bg)"/></svg>
     </header>
-    <main id="app" aria-live="polite"></main>
+    <!-- الجدول للطباعة فقط: رأسه وذيله يتكرران في كل صفحة فيحجزان مكان الترويسة والتذييل -->
+    <table id="print-frame" role="presentation">
+      <thead><tr><td></td></tr></thead>
+      <tbody><tr><td>
+        <div id="print-meta" class="print-only"></div>
+        <main id="app" aria-live="polite"></main>
+      </td></tr></tbody>
+      <tfoot><tr><td></td></tr></tfoot>
+    </table>
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
