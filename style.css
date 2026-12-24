@@ -814,6 +814,21 @@ dialog.im-dlg { width: min(1180px, 97vw); }
 
 /* مربو الفصول (js/homeroom.js) */
 .hr-page { max-width: 960px; margin-inline: auto; } .hr-page > .card > .af-bar { background: linear-gradient(transparent, #fff 24%); } .hr-off { margin-bottom: 14px; }
+.hr-who { max-width: 420px; } .hr-who select { width: 100%; }
+.hr-secs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; margin: 14px 0; padding: 0; border: 0; }
+.hr-secs legend { padding: 0 0 8px; font-weight: 700; color: var(--sky-deep); }
+.hr-secs label { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 11px; cursor: pointer; }
+.hr-secs label:has(:checked) { background: var(--sky-soft); border-color: var(--sky-deep); }
+.hr-secs input { width: 18px; height: 18px; flex: none; accent-color: var(--sky-deep); }
+.hr-secs small { display: block; color: var(--muted); }
+.hr-sec { padding: 2px 0; } .hr-how, .hr-table { margin-top: 14px; }
+@media (max-width: 760px) {
+  .hr-table table.t, .hr-table tbody { display: block; }
+  .hr-table thead { display: none; }
+  .hr-table tbody tr { display: grid; gap: 8px; padding: 14px; border-bottom: 1px solid var(--line); }
+  .hr-table tbody tr:last-child { border-bottom: 0; }
+  .hr-table table.t td { display: block; padding: 0; border: 0; }
+}
 .hr-link { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .hr-link input { flex: 1 1 260px; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
 .af table.t select[data-assign] { width: 100%; min-width: 170px; max-width: 260px; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }

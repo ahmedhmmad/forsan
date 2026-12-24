@@ -1,4 +1,4 @@
-// مربو الفصول (supabase/19_homeroom.sql): صفحة تسجيل حضور الشعبة لليوم أو ليوم سابق، وتبويب إدارتهم في شاشة «الطلاب».
+// مربو الفصول (supabase/19_homeroom.sql): صفحة تسجيل حضور الشعبة لليوم أو ليوم سابق، وشاشة «مربو الصفوف» (#/homerooms) لتنسيب الصفوف إلى المعلمين.
 // الصفحة نفسها بطريقتين: #/homeroom بالحساب، و #/homeroom?k=… بالرابط السري بلا تسجيل دخول (core.boot يفتحها عبر F.HR.open).
 (function () {
   var F = FG, esc = F.esc, U = F.AFF, MARKS = ['present', 'absent', 'excused'];
@@ -84,42 +84,75 @@
     return { dirty: function () { return changed().length > 0; } };
   }
 
-  // ---------- تبويب «مربو الفصول» (المدير العام) ----------
-  function adminTab(box) {
+  // ---------- شاشة «مربو الصفوف» (المدير العام): يختار المعلم ثم يعلّم صفوفه ----------
+  function adminPage(box) {
     var d = F.S.data;
     return call('homeroom_admin', {}).catch(function (e) { throw new Error(message(e)); }).then(function (rows) {
-      var staff = d.staff.filter(function (p) { return p.status === 'نشط'; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
-      box.innerHTML = '<div class="card"><h3>الطريقة الأولى: رابط مع تسجيل الدخول</h3><p>رابط واحد لكل المربين. يدخل المربي بحسابه فتفتح شعبته مباشرة، ويسجّل حضور اليوم أو أي يوم سابق.</p>' +
-          '<div class="hr-link"><input type="text" readonly dir="ltr" value="' + esc(base()) + '" aria-label="رابط المربين"><button type="button" class="btn primary" data-copy>نسخ الرابط</button></div>' +
-          '<p class="save-state">يلزم كل مربٍّ حساب مفعّل مربوط بسجله من شاشة <a href="#/users">المستخدمون</a>، وإسناد شعبته إليه أدناه.</p></div>' +
-        '<div class="card"><h3>الطريقة الثانية: رابط سري بلا كلمة مرور</h3><p>رابط خاص بكل مربٍّ، لا يعمل حتى تصدره من الجدول. كل من يصله الرابط يرى أسماء طلاب الشعبة ويغيّر حضورها، فأرسله إلى صاحبه وحده، وألغه إن تسرّب.</p></div>' +
+      var owner = {}, mine = {};   // الشعبة ← مربيها، والمربي ← شعبه
+      rows.forEach(function (r) {
+        owner[r.section_id] = r.staff_id || ''; if (r.staff_id) (mine[r.staff_id] = mine[r.staff_id] || []).push(r);
+        if (d.secById[r.section_id]) d.secById[r.section_id].homeroomStaffId = r.staff_id || null;
+      });
+      function sname(id) { return (d.secById[id] || { name: id }).name; }
+      function who(id) { return (d.staffById[id] || { name: 'عامل غير معروف' }).name; }
+      function byName(a, b) { return a.name.localeCompare(b.name, 'ar'); }
+      var active = d.staff.filter(function (p) { return p.status === 'نشط'; }).sort(byName), free = rows.filter(function (r) { return !r.staff_id; });
+      function group(label, list) { return list.length ? '<optgroup label="' + label + '">' + list.map(function (p) { return U.opt(p.id, p.name + (mine[p.id] ? ' (' + mine[p.id].length + ')' : ''), ''); }).join('') + '</optgroup>' : ''; }
+      box.innerHTML = '<form class="card" data-form><h3>تنسيب الصفوف</h3><label class="field hr-who"><span>المعلم</span><select data-who>' + U.opt('', '— اختر المعلم —', '') +
+          group('المعلمون', active.filter(function (p) { return p.isTeacher; })) + group('بقية العاملين', active.filter(function (p) { return !p.isTeacher; })) + '</select></label><div data-secs></div></form>' +
+        (free.length ? '<div class="alert"><span>صفوف بلا مربٍّ (' + free.length + '): ' + esc(free.map(function (r) { return sname(r.section_id); }).join('، ')) + '</span></div>' : '') +
         '<div class="card" data-new hidden></div>' +
-        U.table(['الشعبة', 'مربي الفصل', 'الحساب', 'حضور اليوم', 'الرابط السري'], rows.map(function (r) {
-          var sec = d.secById[r.section_id] || { name: r.section_id }, p = d.staffById[r.staff_id], on = p && p.status === 'نشط';
-          return ['<b>' + esc(sec.name) + '</b>', '<select data-assign="' + esc(r.section_id) + '" aria-label="مربي ' + esc(sec.name) + '">' + U.opt('', '— غير مسند —', r.staff_id) + (p && !on ? U.opt(p.id, p.name + ' (غير نشط)', p.id) : '') + staff.map(function (s) { return U.opt(s.id, s.name, r.staff_id); }).join('') + '</select>' + (!p && sec.homeroom ? '<br><small>في السجل: ' + esc(sec.homeroom) + '</small>' : ''),
-            !p ? '' : r.has_account ? '<span class="tag green">جاهز</span>' : '<span class="tag amber">بلا حساب</span>',
-            r.recorded_by == null ? '<span class="tag amber">لم يُسجَّل</span>' : '<span class="tag green">سُجّل</span> <small>' + esc(r.recorded_by) + '</small>',
-            !on ? '' : (r.link_at ? '<small>' + (r.last_used ? 'آخر استعمال ' + F.fmtDate(U.dayOf(r.last_used)) : 'لم يُستعمل بعد') + '</small> ' : '') + '<span class="af-acts"><button type="button" class="btn sm" data-new-link="' + esc(p.id) + '"' + (r.link_at ? ' data-again' : '') + '>' + (r.link_at ? 'رابط بديل' : 'إصدار رابط') + '</button>' + (r.link_at ? '<button type="button" class="btn sm danger" data-off="' + esc(p.id) + '">إلغاء الرابط</button>' : '') + '</span>'];
-        }));
+        (Object.keys(mine).length ? U.table(['المعلم', 'صفوفه وحضور اليوم', 'الحساب', 'الرابط السري', ''], Object.keys(mine).sort(function (a, b) { return who(a).localeCompare(who(b), 'ar'); }).map(function (id) {
+          var r = mine[id][0], p = d.staffById[id], on = p && p.status === 'نشط';
+          return ['<b>' + esc(who(id)) + '</b>' + (on ? '' : ' <span class="tag gray">غير نشط</span>'),
+            mine[id].map(function (x) { return '<div class="hr-sec">' + esc(sname(x.section_id)) + ' ' + (x.recorded_by == null ? '<span class="tag amber">لم يُسجَّل</span>' : '<span class="tag green" title="سجّله: ' + esc(x.recorded_by) + '">سُجّل</span>') + '</div>'; }).join(''),
+            r.has_account ? '<span class="tag green">جاهز</span>' : '<span class="tag amber">بلا حساب</span>',
+            !on ? '' : (r.link_at ? '<small>' + (r.last_used ? 'آخر استعمال ' + F.fmtDate(U.dayOf(r.last_used)) : 'لم يُستعمل بعد') + '</small> ' : '') + '<span class="af-acts"><button type="button" class="btn sm" data-new-link="' + esc(id) + '"' + (r.link_at ? ' data-again' : '') + '>' + (r.link_at ? 'رابط بديل' : 'إصدار رابط') + '</button>' + (r.link_at ? '<button type="button" class="btn sm danger" data-off="' + esc(id) + '">إلغاء الرابط</button>' : '') + '</span>',
+            on ? '<button type="button" class="btn sm" data-edit="' + esc(id) + '">تعديل الصفوف</button>' : ''];
+        })) : '<div class="card empty">لم يُنسَّب أي صف بعد. اختر معلمًا أعلاه وعلّم صفوفه.</div>') +
+        '<div class="card hr-how"><h3>كيف يسجّل المعلم الحضور؟</h3><p><b>بحسابه:</b> أرسل هذا الرابط إلى الجميع. يدخل المعلم بحسابه فتفتح صفوفه وحدها. يلزم أن يكون الحساب مفعّلًا ومربوطًا بسجله من شاشة <a href="#/users">المستخدمون</a>، فيظهر أمامه «جاهز».</p>' +
+          '<div class="hr-link"><input type="text" readonly dir="ltr" value="' + esc(base()) + '" aria-label="رابط المربين"><button type="button" class="btn primary" data-copy>نسخ الرابط</button></div>' +
+          '<p><b>برابط سري بلا كلمة مرور:</b> أصدره من الجدول. كل من يصله الرابط يرى أسماء طلاب الصف ويغيّر حضورهم، فأرسله إلى صاحبه وحده، وألغه إن تسرّب.</p></div>';
+      box.querySelector('.table-wrap') && box.querySelector('.table-wrap').classList.add('hr-table');
       function copy(btn, text) {
         var inp = btn.parentNode.querySelector('input');
         (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { btn.textContent = 'نُسخ'; }, function () { inp.focus(); inp.select(); btn.textContent = 'انسخ النص المحدد'; });
       }
       box.querySelector('[data-copy]').onclick = function () { copy(this, base()); };
-      box.querySelectorAll('[data-assign]').forEach(function (s) {
-        var old = s.value;
-        s.onchange = function () {
-          var sec = d.secById[s.dataset.assign], p = d.staffById[s.value];
-          if (!confirm(p ? 'إسناد «' + sec.name + '» إلى ' + p.name + '؟' : 'إلغاء إسناد «' + sec.name + '»؟ لن يستطيع المربي الحالي تسجيل حضورها.')) { s.value = old; return; }
-          s.disabled = true;
-          call('homeroom_assign', { p_section: sec.id, p_staff: s.value }).then(function () {
-            sec.homeroomStaffId = s.value || null; sec.homeroom = p ? p.name : '';
-            d.staff.forEach(function (x) { if (x.homeroomSectionId === sec.id && x !== p) { var o = d.sections.find(function (c) { return c.homeroomStaffId === x.id; }); x.homeroomSectionId = o ? o.id : null; } });
-            if (p) p.homeroomSectionId = sec.id;
-            U.after(p ? 'أُسندت «' + sec.name + '» إلى ' + p.name + '.' : 'أُلغي إسناد «' + sec.name + '».');
-          }).catch(function (e) { s.disabled = false; s.value = old; U.fail(e); });
-        };
-      });
+      var form = box.querySelector('[data-form]'), sel = box.querySelector('[data-who]'), secs = box.querySelector('[data-secs]'), cur = '';
+      function diff() {   // ما تغيّر عن المحفوظ
+        var on = [], off = [];
+        secs.querySelectorAll('input').forEach(function (i) { var was = owner[i.value] === cur; if (i.checked && !was) on.push(i.value); if (!i.checked && was) off.push(i.value); });
+        return { on: on, off: off, n: on.length + off.length };
+      }
+      function pick(id) {
+        cur = sel.value = id;
+        secs.innerHTML = !id ? '' : '<fieldset class="hr-secs"><legend>صفوف ' + esc(who(id)) + '</legend>' + rows.map(function (r) {
+          var o = owner[r.section_id];
+          return '<label><input type="checkbox" value="' + esc(r.section_id) + '"' + (o === id ? ' checked' : '') + '><span>' + esc(sname(r.section_id)) + (o && o !== id ? '<small>مع ' + esc(who(o)) + '</small>' : '') + '</span></label>';
+        }).join('') + '</fieldset><button type="submit" class="btn primary" disabled>حفظ التنسيب</button>';
+        secs.onchange = function () { secs.querySelector('[type=submit]').disabled = !diff().n; };
+        U.dirty = function () { return form.isConnected && !!cur && diff().n > 0; };
+      }
+      sel.onchange = function () { var id = sel.value; if (U.leave()) pick(id); else sel.value = cur; };
+      box.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { if (!U.leave()) return; pick(b.dataset.edit); form.scrollIntoView({ block: 'center' }); }; });
+      form.onsubmit = function (e) {
+        e.preventDefault(); var x = diff(), id = cur, btn = secs.querySelector('[type=submit]'); if (!id || !x.n) return;
+        var moved = x.on.filter(function (s) { return owner[s]; });
+        if (moved.length && !confirm('ستُنقل هذه الصفوف من مربيها الحالي إلى ' + who(id) + ':\n' + moved.map(function (s) { return sname(s) + ' (مع ' + who(owner[s]) + ')'; }).join('\n') + '\nهل تريد المتابعة؟')) return;
+        btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; form.inert = true;
+        x.off.map(function (s) { return [s, '']; }).concat(x.on.map(function (s) { return [s, id]; })).reduce(function (p, a) {
+          return p.then(function () { return call('homeroom_assign', { p_section: a[0], p_staff: a[1] }).then(function () { applied(a[0], a[1]); }); });
+        }, Promise.resolve()).then(function () { U.dirty = null; U.after('حُفظت صفوف ' + who(id) + '.'); })
+          .catch(function (err) { U.dirty = null; U.fail(err); U.reload(); });   // ما حُفظ قبل الخطأ يظهر بعد إعادة التحميل
+      };
+      // تحديث البيانات المحمّلة كما فعلت القاعدة، فتراه بقية الشاشات
+      function applied(sid, id) {
+        var sec = d.secById[sid], p = d.staffById[id]; owner[sid] = id; if (!sec) return;
+        sec.homeroomStaffId = id || null; sec.homeroom = p ? p.name : '';
+        d.staff.forEach(function (x) { if (x.homeroomSectionId === sid && x !== p) { var o = d.sections.find(function (c) { return c.homeroomStaffId === x.id; }); x.homeroomSectionId = o ? o.id : null; } });
+        if (p) p.homeroomSectionId = sid;
+      }
       box.querySelectorAll('[data-off]').forEach(function (b) { b.onclick = function () {
         var p = d.staffById[b.dataset.off]; if (!confirm('إلغاء الرابط السري لـ' + p.name + '؟ يتوقف عن العمل فورًا.')) return;
         b.disabled = true; call('homeroom_link_off', { p_staff: p.id }).then(function () { U.after('أُلغي رابط ' + p.name + '.'); }).catch(function (e) { b.disabled = false; U.fail(e); });
@@ -138,6 +171,18 @@
     });
   }
 
-  F.HR = { open: open, adminTab: adminTab };
+  F.HR = { open: open };
   F.register('homeroom', function (app) { if (F.S.local) app.innerHTML = '<div class="card empty">تحتاج هذه الصفحة الربط بـ Supabase.</div>'; else open(app, ''); });
+  var draw = 0;   // رقم آخر رسم: نتيجة شاشة تُركت لا تُعرض فوق ما بعدها
+  F.register('homerooms', function (app) {
+    var me = ++draw;
+    app.innerHTML = '<div class="page-head"><div><h2>مربو الصفوف</h2><p>اختر المعلم وعلّم صفوفه، فيسجّل حضور طلابها وحدها.</p></div></div><div class="af-say" id="af-say" role="status" hidden></div><div class="af" id="hr-box"><div class="loading">جارٍ التحميل…</div></div>';
+    var box = F.el('hr-box'), stage = document.createElement('div');
+    if (F.S.local) { box.innerHTML = '<div class="card empty">تحتاج هذه الصفحة الربط بـ Supabase.</div>'; return; }
+    adminPage(stage).then(function () {
+      if (me !== draw || !box.isConnected) return;
+      box.textContent = ''; box.appendChild(stage);
+      if (U.next) { U.say.apply(null, U.next); U.next = null; }
+    }).catch(function (e) { if (me === draw && box.isConnected) box.innerHTML = '<div class="card empty">' + esc(U.message(e)) + '</div>'; });
+  });
 })();

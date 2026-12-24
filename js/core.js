@@ -11,6 +11,7 @@ window.FG = (function () {
     ['supervision', 'الإشراف', '<path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="M8.5 14l2.3 2.3 4.7-5"/>'],
     ['myeval', 'تقييمي', '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/>'],
     ['homeroom', 'حضور شعبتي', '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>'],
+    ['homerooms', 'مربو الصفوف', '<circle cx="8" cy="8" r="3.5"/><path d="M2 20c0-3.6 2.6-6 6-6 1.5 0 2.8.4 3.8 1.2"/><path d="M14 4h7v7h-7zM14 14h7v7h-7z"/>'],
     ['users', 'المستخدمون', '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/>'],
     ['settings', 'الإعدادات', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
   ];
@@ -19,7 +20,7 @@ window.FG = (function () {
   // الدور مفتاح مجموعة: أساسية أو أنشأها المدير العام. قائمة الصلاحيات وأسماؤها في js/permissions.js
   var ACCESS = {
     home: [], homeroom: [], students: ['students.view'], affairs: ['affairs.view'], staff: ['staff.view'], grades: ['grades.view', 'grades.own'], reports: ['reports.view'],
-    supervision: ['supervision.view'], myeval: ['supervision.own'], users: ['superadmin'], settings: ['superadmin'],   // affairs ليست شاشة: هي تبويبات الحضور وما بعده في «الطلاب». 'superadmin' ليست صلاحية تُمنح: للمدير العام وحده
+    supervision: ['supervision.view'], myeval: ['supervision.own'], homerooms: ['superadmin'], users: ['superadmin'], settings: ['superadmin'],   // affairs ليست شاشة: هي تبويبات الحضور وما بعده في «الطلاب». 'superadmin' ليست صلاحية تُمنح: للمدير العام وحده
   };
   var ICONS = {
     students: NAV[1][2], affairs: '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>', staff: NAV[2][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
