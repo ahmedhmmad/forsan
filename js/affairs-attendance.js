@@ -11,7 +11,7 @@
   U.todayTab = function (box, q) {
     var today = U.today(), day = U.isDay(q.day) && q.day <= today ? q.day : today;
     if (q.section && F.S.data.secById[q.section]) return rollView(box, day, q.section);
-    var write = U.can('attendance'), tell = U.can('messages') && day === today;
+    var write = U.can('attendance'), tell = U.can('messages');
     return Promise.all([
       U.all(function () { return sb().from('attendance_view').select('student_id,section_id,status,note,leave_reason').eq('day', day).order('student_id'); }),
       U.all(function () { return sb().from('student_permits').select('*').eq('day', day).order('created_at').order('id'); }),
@@ -23,7 +23,7 @@
       var gone = rows.filter(function (x) { return x.status !== 'present'; }).sort(function (a, b) { return ORDER[a.status] - ORDER[b.status] || U.bySection(U.student(a.student_id), U.student(b.student_id)); });
       var absent = gone.filter(function (x) { return x.status === 'absent'; }), fresh = absent.filter(function (x) { return !told[x.student_id] && U.student(x.student_id).status === 'نشط'; });
       box.innerHTML = '<div class="filters">' + dayField(day, today) + '<div class="actions">' + (gone.length ? '<button type="button" class="btn" data-print>طباعة الغياب</button>' : '') +
-          (tell && fresh.length ? '<button type="button" class="btn primary" data-notify>إبلاغ أولياء أمور الغائبين (' + fresh.length + ')</button>' : '') + '</div></div>' + offNote(day) +
+          (tell && fresh.length ? '<button type="button" class="btn primary" data-notify>إرسال رسائل الغياب (' + fresh.length + ')</button>' : '') + '</div></div>' + offNote(day) +
         U.stats([['الشعب المسجَّلة', done + ' من ' + secs.length, done < secs.length ? 'amber' : 'green'], ['حاضر', cnt.present || 0], ['غائب', cnt.absent || 0, cnt.absent ? 'red' : ''], ['مأذون أو مجاز', (cnt.excused || 0) + (cnt.leave || 0) + (cnt.suspension || 0)], ['أذونات تأخير ومغادرة', r[1].length]]) +
         '<div class="card"><h3>الشعب <small>' + (write ? 'اختر الشعبة لتسجيل حضورها أو تعديله' : 'اختر الشعبة لعرض حضورها') + '</small></h3><div class="af-secs">' + secs.map(function (s) {
           var l = by[s.id], a = l ? l.filter(function (x) { return x.status === 'absent'; }).length : 0;

@@ -84,7 +84,7 @@
   // o: { ids, kind, title, text, vars, per, fixed: نص القالب لا يُعدَّل، each(id): متغيرات كل طالب، batch: معرّف الفتح اليدوي، send(p): الإرسال، done }
   function dialog(o, list, svc) {
     var tpl = list.find(function (t) { return t.key === o.kind; }), batch = (o.kind || 'custom') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-    var text = o.text != null ? o.text : tpl ? record(tpl.body, o.vars) : '', title = o.title || (tpl ? tpl.title : 'رسالة'), per = o.per || 'family', dlg = document.createElement('dialog'), opened = {}, sent = false, touched = false;
+    var text = o.text != null ? o.text : tpl ? record(o.prep ? o.prep(tpl.body) : tpl.body, o.vars) : '', title = o.title || (tpl ? tpl.title : 'رسالة'), per = o.per || 'family', dlg = document.createElement('dialog'), opened = {}, sent = false, touched = false;
     var general = list.filter(free);
     dlg.className = 'ed-dlg af-msg';
     dlg.innerHTML = '<div class="ed-form"><div class="dlg-head"><div><h3>رسالة لأولياء الأمور</h3><small>' + esc(title) + '</small></div><button type="button" class="dlg-x" aria-label="إغلاق">×</button></div><div class="ed-body"><div class="full" data-top></div>' +
@@ -134,8 +134,17 @@
   }
   function open(o) { return Promise.all([templates(), service(), U.fresh(o.ids)]).then(function (r) { dialog(o, r[0], r[1]); }).catch(U.fail); }
   M.compose = open;   // { ids, kind, vars }: من سجل إجازة أو إذن أو مخالفة. بلا kind: رسالة حرة
-  // غائبو اليوم: الدالة تعيد حساب القائمة من سجل الحضور، وتضم الإخوة الغائبين، ولا تكرر لمن أُبلغ عنه
-  M.absence = function (day, ids, done) { return open({ ids: ids, kind: 'absence', fixed: true, title: 'غياب ' + F.fmtDate(day), batch: 'open-absence-' + day, send: function () { return call('absence', { student_ids: ids }); }, done: done }); };
+  // نص غياب يوم سابق: «اليوم {التاريخ}» تصير «يوم الثلاثاء 22/12/2026». والتحويل نفسه في دالة الإرسال
+  function pastText(text, day) { return fill(text.replace(/(^|[^\p{L}])اليوم(?=\s*\{\s*التاريخ\s*\})/gu, function (all, a) { return a + 'يوم ' + U.dayName(day); }), { 'التاريخ': F.fmtDate(day) }); }
+  // غائبو اليوم أو يوم سابق: الدالة تعيد حساب القائمة من سجل الحضور، وتضم الإخوة الغائبين، ولا تكرر لمن أُبلغ عنه
+  M.absence = function (day, ids, done) {
+    var past = day !== U.today();
+    return open({ ids: ids, kind: 'absence', fixed: true, title: 'غياب ' + F.fmtDate(day), batch: 'open-absence-' + day, prep: past ? function (t) { return pastText(t, day); } : null, done: done,
+      // absence-day اسم مستقل: الدالة المنشورة قبله ترفضه بدل أن ترسل عن غياب اليوم الحالي
+      send: function () {
+        return (past ? call('absence-day', { day: day, student_ids: ids }) : call('absence', { student_ids: ids })).then(function (d) { return past && d.error === 'إجراء غير معروف' ? { queued: 0, error: 'أعد نشر الدالة send-whatsapp في Supabase بنسختها الجديدة، فالمنشورة ترسل غياب اليوم الحالي فقط' } : d; });
+      } });
+  };
   M.repeat = function (p, done) {
     var by = {}; p.rows.forEach(function (r) { by[r.id] = r.absent; });
     return open({ ids: Object.keys(by), kind: 'repeat', fixed: true, per: 'student', title: 'تكرار الغياب ' + F.fmtDate(p.from) + ' – ' + F.fmtDate(p.to), batch: 'open-repeat-' + p.from + '-' + p.to,

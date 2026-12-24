@@ -6,6 +6,7 @@
 //   status   ← { ready }  هل ضُبط المفتاحان؟
 //   send     { batch_id, kind, title, text, student_ids, per: 'family' | 'student' }
 //   absence  { student_ids? }  غائبو اليوم فقط، بنص القالب «absence»، ولا تتكرر لمن أُبلغ عنه اليوم
+//   absence-day  { day, student_ids? }  مثلها ليوم بعينه (اليوم أو يوم سابق)، بتاريخه في النص
 //   repeat   { from, to, min, student_ids? }  تكرار الغياب، والعدد يُحسب هنا من سجل الحضور
 //   refresh  { batch_ids }  تحديث حالات الرسائل في الأرشيف
 // الأرقام تُقرأ هنا من students.phone (هاتف ولي الأمر) ولا تُقبل من الصفحة. الإخوة على رقم واحد في رسالة واحدة.
@@ -28,6 +29,8 @@ type Ctx = { user: SupabaseClient; admin: SupabaseClient; who: string; api: stri
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
 const dmy = (iso: string) => iso.split('-').reverse().join('/');
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
+// نص غياب يوم سابق: «اليوم {التاريخ}» تصير «يوم الثلاثاء 22/12/2026». والتحويل نفسه في js/messages.js
+const pastText = (text: string, day: string) => fill(text.replace(/(^|[^\p{L}])اليوم(?=\s*\{\s*التاريخ\s*\})/gu, (_, a) => a + 'يوم ' + new Date(day + 'T00:00:00Z').toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', timeZone: 'UTC' })), { 'التاريخ': dmy(day) });
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : []);
 const joinNames = (a: string[]) => [...new Set(a.filter(Boolean))].join(' و');
 // المتغير غير المعروف يبقى كما كُتب، ليظهر الخطأ في الأرشيف بدل أن يختفي
@@ -120,10 +123,10 @@ async function template(ctx: Ctx, key: string): Promise<{ title: string; body: s
 }
 const pick = <T extends { id: string }>(list: T[], ids: string[]) => (ids.length ? list.filter((x) => ids.includes(x.id)) : list);
 
-async function absence(ctx: Ctx, only: string[]) {
-  const day = cairoToday(), batchId = `fg-absence-${day}`;
+async function absence(ctx: Ctx, day: string, only: string[]) {
+  const past = day !== cairoToday(), batchId = `fg-absence-${day}`;
   const rows = must(await ctx.user.from('attendance_view').select('student_id').eq('day', day).eq('status', 'absent').limit(1000)) as { student_id: string }[];
-  // من أُبلغ عنه اليوم (ولو وحده قبل تسجيل غياب أخيه) لا يُعاد. ومن فُتحت رسالته في واتساب يُعاد فقط إن طُلب بعينه
+  // من أُبلغ عن غيابه في هذا اليوم (ولو وحده قبل تسجيل غياب أخيه) لا يُعاد. ومن فُتحت رسالته في واتساب يُعاد فقط إن طُلب بعينه
   const sent = must(await ctx.user.from('wa_messages').select('student_ids,status').in('batch_id', [batchId, `open-absence-${day}`]).not('status', 'in', `(${NOT_SENT.join(',')})`).limit(1000)) as { student_ids: string[]; status: string }[];
   const told = new Set(sent.flatMap((m) => (m.status === 'opened' ? m.student_ids.filter((id) => !only.includes(id)) : m.student_ids)));
   const ids = rows.map((r) => r.student_id), wanted = only.length ? ids.filter((id) => only.includes(id)) : ids;
@@ -131,8 +134,8 @@ async function absence(ctx: Ctx, only: string[]) {
   // طُلب طالب واحد: يُذكر معه إخوته الغائبون على الرقم نفسه
   const phones = new Set(pick(fresh, wanted).map((s) => intl(s.phone)).filter(Boolean));
   const list = only.length ? fresh.filter((s) => wanted.includes(s.id) || phones.has(intl(s.phone))) : fresh;
-  const t = await template(ctx, 'absence'), { msgs, noPhone } = await build(list, t.body, 'family');
-  const r = await sendBatch(ctx, batchId, 'absence', `${t.title} ${dmy(day)}`, msgs, noPhone);
+  const t = await template(ctx, 'absence'), { msgs, noPhone } = await build(list, past ? pastText(t.body, day) : t.body, 'family');
+  const r = await sendBatch(ctx, batchId, 'absence', past ? `غياب ${dmy(day)}` : `${t.title} ${dmy(day)}`, msgs, noPhone);
   return { ...r, alreadySent: r.alreadySent + wanted.filter((id) => told.has(id)).length };
 }
 
@@ -198,7 +201,12 @@ Deno.serve(async (req) => {
     const only = strings(b.student_ids);
     let r: Record<string, unknown>;
     if (b.action === 'refresh') r = await refresh(ctx, strings(b.batch_ids));
-    else if (b.action === 'absence') r = await absence(ctx, only);
+    else if (b.action === 'absence') r = await absence(ctx, cairoToday(), only);
+    else if (b.action === 'absence-day') {
+      const day = String(b.day ?? '');
+      if (!isDay(day) || day > cairoToday()) return json({ error: 'يوم غير صالح' }, 400);
+      r = await absence(ctx, day, only);
+    }
     else if (b.action === 'repeat') r = await repeat(ctx, String(b.from ?? ''), String(b.to ?? ''), Number(b.min), only);
     else if (b.action === 'send') {
       const batchId = String(b.batch_id ?? ''), text = String(b.text ?? '').trim();
