@@ -1,4 +1,4 @@
-// مربو الفصول (supabase/19_homeroom.sql): صفحة تسجيل حضور الشعبة لليوم أو ليوم سابق، وشاشة «مربو الصفوف» (#/homerooms) لتنسيب الصفوف إلى المعلمين.
+// مربو الفصول (supabase/19_homeroom.sql): صفحة تسجيل حضور الشعبة لليوم أو ليوم سابق، وتبويب «مربو الصفوف» في شاشة «العاملون» (#/staff?tab=homeroom) لتنسيب الصفوف إلى المعلمين.
 // الصفحة نفسها بطريقتين: #/homeroom بالحساب، و #/homeroom?k=… بالرابط السري بلا تسجيل دخول (core.boot يفتحها عبر F.HR.open).
 (function () {
   var F = FG, esc = F.esc, U = F.AFF, MARKS = ['present', 'absent', 'excused'];
@@ -84,7 +84,7 @@
     return { dirty: function () { return changed().length > 0; } };
   }
 
-  // ---------- شاشة «مربو الصفوف» (المدير العام): يختار المعلم ثم يعلّم صفوفه ----------
+  // ---------- تبويب «مربو الصفوف» (المدير العام): يختار المعلم ثم يعلّم صفوفه ----------
   function adminPage(box) {
     var d = F.S.data;
     return call('homeroom_admin', {}).catch(function (e) { throw new Error(message(e)); }).then(function (rows) {
@@ -171,18 +171,17 @@
     });
   }
 
-  F.HR = { open: open };
+  F.HR = { open: open, adminTab: adminTab };
   F.register('homeroom', function (app) { if (F.S.local) app.innerHTML = '<div class="card empty">تحتاج هذه الصفحة الربط بـ Supabase.</div>'; else open(app, ''); });
-  var draw = 0;   // رقم آخر رسم: نتيجة شاشة تُركت لا تُعرض فوق ما بعدها
-  F.register('homerooms', function (app) {
+  var draw = 0;   // رقم آخر رسم: نتيجة تبويب تُرك لا تُعرض فوق ما بعدها
+  function adminTab(app) {
     var me = ++draw;
-    app.innerHTML = '<div class="page-head"><div><h2>مربو الصفوف</h2><p>اختر المعلم وعلّم صفوفه، فيسجّل حضور طلابها وحدها.</p></div></div><div class="af-say" id="af-say" role="status" hidden></div><div class="af" id="hr-box"><div class="loading">جارٍ التحميل…</div></div>';
+    app.innerHTML = '<div class="af-say" id="af-say" role="status" hidden></div><div class="af" id="hr-box"><div class="loading">جارٍ التحميل…</div></div>';
     var box = F.el('hr-box'), stage = document.createElement('div');
-    if (F.S.local) { box.innerHTML = '<div class="card empty">تحتاج هذه الصفحة الربط بـ Supabase.</div>'; return; }
     adminPage(stage).then(function () {
       if (me !== draw || !box.isConnected) return;
       box.textContent = ''; box.appendChild(stage);
       if (U.next) { U.say.apply(null, U.next); U.next = null; }
     }).catch(function (e) { if (me === draw && box.isConnected) box.innerHTML = '<div class="card empty">' + esc(U.message(e)) + '</div>'; });
-  });
+  }
 })();

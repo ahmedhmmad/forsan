@@ -71,7 +71,7 @@
       [inferred, 'طالبًا شعبتهم مستنتجة من الصف والجنس (تحتاج تأكيدًا)', 'students', { flag: 'inferred' }],
       [noPhone, 'طالبًا بلا رقم هاتف صالح لولي الأمر', 'students', { flag: 'nophone' }],
       [unknownG, 'طالبًا بلا جنس مسجّل', 'students', { flag: 'nogender' }],
-      [noHome, 'شعب لم تُربط مربّيتها بسجل عامل', F.S.role === 'superadmin' && !F.S.local ? 'homerooms' : 'staff', {}],
+      [noHome, 'شعب لم تُربط مربّيتها بسجل عامل', 'staff', F.S.role === 'superadmin' && !F.S.local ? { tab: 'homeroom' } : {}],
     ].filter(function (a) { return a[0] > 0 && F.can(a[2]); });
 
     var diffTotal = st.length - plannedTotal;

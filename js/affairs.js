@@ -9,7 +9,7 @@
   function hasRecords() { return !F.S.local && F.can('affairs'); }
 
   F.register('students', function (app, q) {
-    if (q.tab === 'homeroom' && F.can('homerooms')) { location.replace('#/homerooms'); return; }   // مكان الشاشة السابق
+    if (q.tab === 'homeroom' && F.S.role === 'superadmin') { location.replace('#/staff?tab=homeroom'); return; }   // مكان التبويب السابق
     var tabs = TABS.filter(function (t) { return t[0] === 'list' || (hasRecords() && (!t[2] || U.can(t[2]))); }), me = ++draw;
     var known = q.tab === 'student' || tabs.some(function (t) { return t[0] === q.tab; }), tab = known ? q.tab : 'list';
     app.innerHTML = '<div class="page-head' + (tab === 'list' ? '' : ' no-print') + '"><div><h2>الطلاب</h2><p>' + (tabs.length > 1 ? 'بيانات الطلاب وحضورهم وإجازاتهم وأذوناتهم ومخالفاتهم، ورسائل أولياء الأمور' : 'سجل طلاب المركز وبيانات التواصل مع أولياء الأمور') + '</p></div><div class="actions" id="stu-actions"></div></div>' +
