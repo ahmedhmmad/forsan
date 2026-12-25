@@ -45,7 +45,9 @@ language sql immutable set search_path = '' as $$
     (24, 'supervision.settings', '{staff.view,supervision.view}'),
     (25, 'supervision.own', '{}'),
     (26, 'staff.att_view', '{staff.view}'),
-    (27, 'staff.attendance', '{staff.view,staff.att_view}')
+    (27, 'staff.attendance', '{staff.view,staff.att_view}'),
+    (28, 'leave.own', '{}'),
+    (29, 'leave.approve', '{staff.view}')
 $$;
 revoke all on function public.perm_catalog() from public, anon, authenticated;
 
@@ -62,10 +64,10 @@ create table if not exists public.user_groups (
   updated_at timestamptz not null default now()
 );
 insert into public.user_groups (key, name, builtin, sort, perms) values
-  ('manager', 'مدير', true, 1, '{students.view,students.file,affairs.view,staff.view,staff.private,grades.view,reports.view,supervision.view,supervision.approve,staff.att_view}'),
+  ('manager', 'مدير', true, 1, '{students.view,students.file,affairs.view,staff.view,staff.private,grades.view,reports.view,supervision.view,supervision.approve,staff.att_view,leave.approve}'),
   ('supervisor', 'مشرف تربوي', true, 2, '{students.view,affairs.view,staff.view,supervision.view,supervision.write}'),
   ('registrar', 'سكرتارية', true, 3, '{students.view,affairs.view,affairs.attendance,affairs.leaves,affairs.permits,affairs.discipline,affairs.messages,staff.view,staff.att_view,staff.attendance}'),
-  ('teacher', 'معلم', true, 4, '{grades.own,supervision.own}')
+  ('teacher', 'معلم', true, 4, '{grades.own,supervision.own,leave.own}')
 on conflict (key) do nothing;
 
 alter table public.user_groups enable row level security;
@@ -309,6 +311,14 @@ begin
       note = excluded.note, recorded_by = excluded.recorded_by, updated_at = now();
   end loop;
   if fresh then
+    -- من له إجازة أيام موافق عليها يُسجَّل غائبًا، وتظهر «إجازة» عند العرض. داخل if: الجدول في 22 وقد لا يكون شُغّل
+    if to_regclass('public.leave_requests') is not null and extract(dow from p_day) not in (4, 5) then
+      insert into public.staff_attendance (staff_id, day, status, recorded_by)
+      select s.id, p_day, 'absent', who from public.staff s
+      where s.status = 'نشط' and (s.start_date is null or s.start_date <= p_day) and coalesce(p_roll, '[]'::jsonb) ? s.id
+        and exists (select 1 from public.leave_requests l where l.staff_id = s.id and l.status = 'approved' and l.kind = 'days' and p_day between l.from_day and l.to_day)
+      on conflict (staff_id, day) do nothing;
+    end if;
     insert into public.staff_attendance (staff_id, day, status, recorded_by)
     select s.id, p_day, 'present', who from public.staff s
     where s.status = 'نشط' and (s.start_date is null or s.start_date <= p_day) and coalesce(p_roll, '[]'::jsonb) ? s.id
@@ -587,5 +597,98 @@ begin
 end $$;
 revoke all on function public.attendance_clear(text, date) from public, anon;
 grant execute on function public.attendance_clear(text, date) to authenticated;
+
+-- ---------- طلبات الإجازة (الجدول في 22_leave_requests.sql؛ بعد تشغيله يُعاد تشغيل هذا الملف) ----------
+-- سجل العامل لصاحب الحساب الحالي، ما دام مفعّلًا وسجله نشطًا
+create or replace function public.my_staff_id() returns text
+language sql stable security definer set search_path = '' as $$
+  select s.id from public.profiles p join public.staff s on s.id = p.staff_id
+  where p.id = auth.uid() and p.role <> 'pending' and s.status = 'نشط'
+$$;
+revoke all on function public.my_staff_id() from public, anon;
+grant execute on function public.my_staff_id() to authenticated;
+
+do $$ begin
+  if to_regclass('public.leave_requests') is not null then
+    drop policy if exists leave_requests_read on public.leave_requests;
+    create policy leave_requests_read on public.leave_requests for select to authenticated using (
+      ((select public.has_perm('leave.own')) and staff_id = (select public.my_staff_id()))
+      or (select public.has_perm('leave.approve'))
+      or (status = 'approved' and (select public.has_perm('staff.att_view'))));
+  end if;
+end $$;
+
+create or replace function public.leave_request(p_kind text, p_from date, p_to date, p_periods int[], p_reason text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare v text; today date := (now() at time zone 'Africa/Cairo')::date; ps int[]; why text := btrim(coalesce(p_reason, '')); new_id uuid;
+begin
+  if not public.has_perm('leave.own') then raise insufficient_privilege; end if;
+  -- بلا سياسة القراءة (17 شُغّل قبل 22 ولم يُعَد) يُكتب طلب لا يراه صاحبه
+  if not exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'leave_requests' and policyname = 'leave_requests_read') then
+    raise exception 'طلبات الإجازة لم تُجهَّز بعد: أعد تشغيل 17_permissions.sql بعد 22_leave_requests.sql، ثم حدّث الصفحة.';
+  end if;
+  v := public.my_staff_id();
+  if v is null then raise exception 'حسابك غير مربوط بسجل عامل نشط. راجع الإدارة.'; end if;
+  if p_kind is null or p_kind not in ('days', 'periods') then raise exception 'اختر نوع الطلب'; end if;
+  if p_from is null or p_to is null or p_to < p_from or (p_kind = 'periods' and p_to <> p_from) then raise exception 'تحقق من التاريخ'; end if;
+  if why = '' then raise exception 'اكتب السبب'; end if;
+  if length(why) > 500 then raise exception 'السبب أطول من 500 حرف'; end if;
+  if p_from < today - 30 then raise exception 'لا يُقبل طلب لتاريخ أقدم من 30 يومًا'; end if;
+  if p_from > today + 366 or p_to - p_from > 366 then raise exception 'التاريخ بعيد جدًا'; end if;
+  -- الخميس 4 والجمعة 5 عطلة
+  if not exists (select 1 from generate_series(0, p_to - p_from) k where extract(dow from p_from + k) not in (4, 5)) then raise exception 'لا يوجد يوم دوام في هذه المدة'; end if;
+  ps := case when p_kind = 'periods' then array(select distinct x from unnest(p_periods) x order by x) else '{}' end;
+  if p_kind = 'periods' and (cardinality(ps) = 0 or exists (select 1 from unnest(ps) x where x is null or x not between 1 and 9)) then raise exception 'اختر الحصص من 1 إلى 9'; end if;
+  perform pg_advisory_xact_lock(hashtext('leave_requests ' || v));   -- طلبان للشخص نفسه يتتابعان
+  if exists (select 1 from public.leave_requests l where l.staff_id = v and l.status in ('pending', 'approved') and l.from_day <= p_to and l.to_day >= p_from
+      and (l.kind = 'days' or p_kind = 'days' or l.periods && ps)) then
+    raise exception 'يتعارض مع طلب آخر لك (منتظر أو موافق عليه)';
+  end if;
+  insert into public.leave_requests (staff_id, kind, from_day, to_day, periods, reason, created_by)
+  values (v, p_kind, p_from, p_to, ps, why, public.my_display_name()) returning id into new_id;
+  return new_id;
+end $$;
+revoke all on function public.leave_request(text, date, date, int[], text) from public, anon;
+grant execute on function public.leave_request(text, date, date, int[], text) to authenticated;
+
+create or replace function public.leave_decide(p_id uuid, p_approve boolean, p_note text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare r record; note text := left(btrim(coalesce(p_note, '')), 500); me text;
+begin
+  if not public.has_perm('leave.approve') then raise insufficient_privilege; end if;
+  select * into r from public.leave_requests l where l.id = p_id for update;
+  if not found or r.status <> 'pending' then raise exception 'بُتّ في هذا الطلب أو أُلغي. حدّث الصفحة.'; end if;
+  -- من profiles مباشرة: يبقى الطلب طلبه ولو صار سجله غير نشط
+  select x.staff_id into me from public.profiles x where x.id = auth.uid();
+  if r.staff_id = me and public.my_role() is distinct from 'superadmin' then raise exception 'لا تبتّ في طلبك أنت'; end if;
+  if p_approve is null then raise exception 'اختر الموافقة أو الرفض'; end if;
+  if not p_approve and note = '' then raise exception 'اكتب سبب الرفض'; end if;
+  update public.leave_requests l set status = case when p_approve then 'approved' else 'rejected' end,
+    decision_note = case when p_approve then '' else note end, decided_by = public.my_display_name(), decided_at = now() where l.id = p_id;
+end $$;
+revoke all on function public.leave_decide(uuid, boolean, text) from public, anon;
+grant execute on function public.leave_decide(uuid, boolean, text) to authenticated;
+
+-- المنتظر يلغيه صاحبه، والموافق عليه يلغيه من يبتّ
+create or replace function public.leave_cancel(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare r record; mine boolean; boss boolean := public.has_perm('leave.approve');
+begin
+  select * into r from public.leave_requests l where l.id = p_id for update;
+  if not found then raise insufficient_privilege; end if;
+  mine := coalesce(r.staff_id = (select x.staff_id from public.profiles x where x.id = auth.uid()), false);
+  if not ((mine and public.has_perm('leave.own')) or boss) then raise insufficient_privilege; end if;
+  if r.status = 'pending' then
+    if not (mine and public.has_perm('leave.own')) then raise exception 'الطلب المنتظر يلغيه صاحبه. يمكنك رفضه.'; end if;
+  elsif r.status = 'approved' then
+    if not boss then raise exception 'إلغاء الطلب الموافق عليه للمدير'; end if;
+    if mine and public.my_role() is distinct from 'superadmin' then raise exception 'لا تلغِ طلبك الموافق عليه أنت'; end if;
+  else
+    raise exception 'بُتّ في هذا الطلب أو أُلغي. حدّث الصفحة.';
+  end if;
+  update public.leave_requests l set status = 'cancelled', decided_by = public.my_display_name(), decided_at = now() where l.id = p_id;
+end $$;
+revoke all on function public.leave_cancel(uuid) from public, anon;
+grant execute on function public.leave_cancel(uuid) to authenticated;
 
 commit;

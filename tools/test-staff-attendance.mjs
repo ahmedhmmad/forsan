@@ -61,3 +61,10 @@ test('خانة كشف الشهر: غ م إ، وللحاضر ح أو ت أو خ',
 test('أسماء كشف الشهر: النشطون ومن له سجل وإن صار غير نشط', () => {
   assert.deepEqual(plain(S.people(staff, '2026-12-19', [{ staff_id: 'x' }, { staff_id: 'm' }]).map((p) => p.id)), ['m', 'x', 't']);
 });
+test('صاحب الإجازة في يوم غير مسجَّل يبدأ «غائب» ولا يُرسل ما لم يُغيَّر', () => {
+  const t = { id: 't' }, leave = (id) => id === 't', c = (status) => ({ t: { status, arrive: '', leave: '', note: '' } });
+  assert.equal(S.start(undefined, false, true).status, 'absent');
+  assert.equal(S.start(undefined, true, true), null);
+  assert.deepEqual(plain(S.changes([t], {}, c('absent'), false, leave)), []);
+  assert.equal(S.changes([t], {}, c('present'), false, leave)[0].status, 'present');
+});

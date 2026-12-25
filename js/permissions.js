@@ -28,6 +28,10 @@
       ['staff.att_view', 'الاطلاع على دوام العاملين', 'staff.view'],
       ['staff.attendance', 'تسجيل دوام العاملين', 'staff.view staff.att_view'],
     ]],
+    ['الإجازات', [
+      ['leave.own', 'طلب إجازة لنفسه (للمعلم)', ''],
+      ['leave.approve', 'البتّ في طلبات الإجازة', 'staff.view'],
+    ]],
     ['الدرجات والتقارير', [
       ['grades.own', 'رصد درجات الشعب والمواد المكلَّف بها فقط (للمعلم)', ''],
       ['grades.view', 'الاطلاع على درجات كل الشعب والأوائل ومتابعة الرصد', 'students.view'],
@@ -48,10 +52,10 @@
 
   // صلاحيات المجموعات الأساسية كما يضعها الملف 17 أول مرة. تُستعمل فقط قبل تشغيله، ليعمل الموقع كما كان
   F.PERM_DEFAULTS = {
-    manager: ['students.view', 'students.file', 'affairs.view', 'staff.view', 'staff.private', 'grades.view', 'reports.view', 'supervision.view', 'supervision.approve', 'staff.att_view'],
+    manager: ['students.view', 'students.file', 'affairs.view', 'staff.view', 'staff.private', 'grades.view', 'reports.view', 'supervision.view', 'supervision.approve', 'staff.att_view', 'leave.approve'],
     supervisor: ['students.view', 'affairs.view', 'staff.view', 'supervision.view', 'supervision.write'],
     registrar: ['students.view', 'affairs.view', 'affairs.attendance', 'affairs.leaves', 'affairs.permits', 'affairs.discipline', 'affairs.messages', 'staff.view', 'staff.att_view', 'staff.attendance'],
-    teacher: ['grades.own', 'supervision.own'],
+    teacher: ['grades.own', 'supervision.own', 'leave.own'],
   };
   F.PERMS = { catalog: CATALOG, keys: KEYS, needs: NEEDS, label: LABEL };
 

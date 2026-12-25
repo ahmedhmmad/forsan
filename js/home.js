@@ -11,6 +11,7 @@
     var name = (F.S.profile && F.S.profile.full_name) || '';
     app.innerHTML = '<div class="page-head"><div><h2>مرحبًا ' + esc(name) + '</h2><p>الشعب والمواد المكلّف بها للعام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
       (F.shown('homeroom') ? '<p><a class="btn primary" href="#/homeroom">تسجيل حضور شعبتي</a></p>' : '') +
+      (F.can('myleave') && F.shown('myleave') ? '<p><a class="btn" href="#/myleave">طلب إجازة</a></p>' : '') +
       (mine.length ? '<div class="grid kpis">' + mine.map(function (m) {
         var sec = d.secById[m.section_id], cnt = d.students.filter(function (s) { return s.sectionId === m.section_id && s.status === 'نشط'; }).length;
         return '<a class="card kpi" style="text-decoration:none" href="#/grades?section=' + esc(m.section_id) + '&subject=' + encodeURIComponent(m.subject) + '"><div class="ic">' + F.svg(F.ICONS.grades, 26) + '</div><div><div class="lbl" style="font-size:17px;color:var(--head);font-weight:700">' + esc(sec ? sec.name : m.section_id) + '</div><div class="lbl">' + esc(m.subject) + '</div><div class="sub">' + n(cnt) + ' طالبًا — رصد الدرجات</div></div></a>';
@@ -40,8 +41,17 @@
       '<div class="legend">' + parts.map(function (p) { return '<div><i style="background:' + p.c + '"></i><span>' + p.l + '</span><b>' + n(p.v) + '</b><small class="num">(' + Math.round(p.v / total * 100) + '%)</small></div>'; }).join('') + '</div></div>';
   }
 
+  // طلبات الإجازة المنتظرة لمن يبتّ فيها؛ تظهر أعلى الرئيسية، وتختفي عند الصفر أو الخطأ
+  function leaveAlert(app) {
+    if (F.S.local || !F.has('leave.approve')) return;
+    var head = app.firstElementChild;
+    F.LEAVE.pending().then(function (k) {
+      if (!k || !head.isConnected) return;
+      head.insertAdjacentHTML('afterend', '<div class="alerts lv-home"><a class="alert" href="#/staff?tab=leave"><b class="num">' + k + '</b><span>طلب إجازة بانتظارك</span></a></div>');
+    }).catch(function () {});
+  }
   F.register('home', function (app) {
-    if (!F.has('students.view')) return F.has('grades.own') ? teacherHome(app) : welcome(app);
+    if (!F.has('students.view')) { if (F.has('grades.own')) teacherHome(app); else welcome(app); return leaveAlert(app); }
     var d = F.S.data, st = d.students.filter(function (s) { return s.status === 'نشط'; });
     var staffActive = d.staff.filter(function (p) { return p.status === 'نشط'; });
     var teachers = staffActive.filter(function (p) { return p.isTeacher; });
@@ -110,6 +120,7 @@
     if (showGrades && F.gradesCounts) F.gradesCounts().then(function (c) { F.el('kg-v').innerHTML = n(c.items); F.el('kg-s').innerHTML = n(c.scores) + ' درجة مرصودة'; }).catch(function () { var s = F.el('kg-s'); if (s) s.textContent = ''; });
     if (showVisits) F.SUP.counts().then(function (c) { F.el('kv-v').innerHTML = n(c.month); F.el('kv-s').innerHTML = 'لم يُزاروا بعد: ' + n(c.never); }).catch(function () { var s = F.el('kv-s'); if (s) s.textContent = ''; });
     if (showAffairs) F.AFF.todayCounts().then(function (c) { F.el('ka-v').innerHTML = c.any ? n(c.absent) : '—'; F.el('ka-s').innerHTML = !c.any ? (c.off ? 'اليوم عطلة أسبوعية' : 'لم يُسجَّل حضور اليوم بعد') : c.missing ? 'شعب لم تُسجَّل: ' + n(c.missing) : 'كل الشعب مسجَّلة'; }).catch(function () { var s = F.el('ka-s'); if (s) { F.el('ka-v').textContent = '—'; s.textContent = ''; } });
+    leaveAlert(app);
     app.querySelectorAll('tr[data-sec]').forEach(function (tr) { tr.onclick = function () { F.go('students', { section: tr.dataset.sec }); }; });
   });
 })();

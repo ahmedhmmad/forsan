@@ -16,13 +16,19 @@
   F.register('staff', function (app, q) {
     // acc: حسابات الدخول للمدير العام وحده، مهما كانت صلاحيات العاملين
     var d = F.S.data, on = !F.S.local, canAdd = on && F.has('staff.add'), canEdit = on && F.has('staff.edit'), canView = on && F.has('staff.private'), acc = on && F.S.role === 'superadmin', accounts = {};
-    var att = on && F.has('staff.att_view'), tab = q && ((att && q.tab === 'attendance') || (acc && q.tab === 'homeroom')) ? q.tab : '';
-    var tabs = [['', 'قائمة العاملين']].concat(att ? [['attendance', 'الحضور والغياب']] : [], acc ? [['homeroom', 'مربو الصفوف']] : []);
+    var att = on && F.has('staff.att_view'), lv = on && F.has('leave.approve'), tab = q && ((att && q.tab === 'attendance') || (lv && q.tab === 'leave') || (acc && q.tab === 'homeroom')) ? q.tab : '';
+    var tabs = [['', 'قائمة العاملين']].concat(att ? [['attendance', 'الحضور والغياب']] : [], lv ? [['leave', 'طلبات الإجازة']] : [], acc ? [['homeroom', 'مربو الصفوف']] : []);
     var TABS = tabs.length < 2 ? '' : '<div class="tabs af-tabs no-print" role="tablist">' + tabs.map(function (t) {
-      return '<a class="tab" role="tab" href="#/staff' + (t[0] ? '?tab=' + t[0] : '') + '" aria-selected="' + (t[0] === tab) + '">' + t[1] + '</a>'; }).join('') + '</div>';
+      return '<a class="tab" role="tab" href="#/staff' + (t[0] ? '?tab=' + t[0] : '') + '" aria-selected="' + (t[0] === tab) + '"' + (t[0] === 'leave' ? ' data-leave' : '') + '>' + t[1] + '</a>'; }).join('') + '</div>';
+    // العدد المنتظر على التبويب (بعد رسم الشاشة)
+    if (lv && TABS) F.LEAVE.pending().then(function (k) { var a = app.querySelector('[data-leave]'); if (a && k) a.textContent = 'طلبات الإجازة (' + k + ')'; }).catch(function () {});
     if (tab === 'attendance') {   // التبويب في js/staff-attendance.js
       app.innerHTML = '<div class="page-head no-print"><div><h2>العاملون</h2><p>حضور العاملين وغيابهم وتأخيرهم</p></div></div>' + TABS + '<div id="stf-att"></div>';
       return F.SATT.tab(F.el('stf-att'), q);
+    }
+    if (tab === 'leave') {   // التبويب في js/leave.js
+      app.innerHTML = '<div class="page-head"><div><h2>العاملون</h2><p>طلبات الإجازة وإذن الحصص</p></div></div>' + TABS + '<div id="stf-lv"></div>';
+      return F.LEAVE.adminTab(F.el('stf-lv'));
     }
     if (tab === 'homeroom') {   // التبويب في js/homeroom.js
       app.innerHTML = '<div class="page-head"><div><h2>العاملون</h2><p>اختر المعلم وعلّم صفوفه، فيسجّل حضور طلابها وحدها.</p></div></div>' + TABS + '<div id="stf-hr"></div>';

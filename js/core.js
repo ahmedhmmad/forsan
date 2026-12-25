@@ -10,6 +10,7 @@ window.FG = (function () {
     ['reports', 'التقارير', '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12.5 16V8M17 16v-6"/>'],
     ['supervision', 'الإشراف', '<path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="M8.5 14l2.3 2.3 4.7-5"/>'],
     ['myeval', 'تقييمي', '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/>'],
+    ['myleave', 'إجازاتي', '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15h6"/>'],
     ['homeroom', 'حضور شعبتي', '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>'],
     ['users', 'المستخدمون', '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/>'],
     ['settings', 'الإعدادات', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
@@ -19,7 +20,7 @@ window.FG = (function () {
   // الدور مفتاح مجموعة: أساسية أو أنشأها المدير العام. قائمة الصلاحيات وأسماؤها في js/permissions.js
   var ACCESS = {
     home: [], homeroom: [], students: ['students.view'], affairs: ['affairs.view'], staff: ['staff.view'], grades: ['grades.view', 'grades.own'], reports: ['reports.view'],
-    supervision: ['supervision.view'], myeval: ['supervision.own'], users: ['superadmin'], settings: ['superadmin'],   // affairs ليست شاشة: هي تبويبات الحضور وما بعده في «الطلاب». 'superadmin' ليست صلاحية تُمنح: للمدير العام وحده
+    supervision: ['supervision.view'], myeval: ['supervision.own'], myleave: ['leave.own'], users: ['superadmin'], settings: ['superadmin'],   // affairs ليست شاشة: هي تبويبات الحضور وما بعده في «الطلاب». 'superadmin' ليست صلاحية تُمنح: للمدير العام وحده
   };
   var ICONS = {
     students: NAV[1][2], affairs: '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>', staff: NAV[2][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
@@ -34,7 +35,8 @@ window.FG = (function () {
     return !ACCESS[page].length || ACCESS[page].some(function (k) { return (S.access[role] || []).indexOf(k) > -1; });
   }
   // «حضور شعبتي» تفتح لكل حساب، وتظهر في القائمة لمربي شعبة فقط (js/homeroom.js)
-  function shown(page) { return page !== 'homeroom' || !!(S.data && S.profile && S.profile.staff_id && S.data.sections.some(function (x) { return x.homeroomStaffId === S.profile.staff_id; })); }
+  // «إجازاتي» لمن حسابه مربوط بسجل عامل
+  function shown(page) { if (page === 'myleave') return !!(S.profile && S.profile.staff_id); return page !== 'homeroom' || !!(S.data && S.profile && S.profile.staff_id && S.data.sections.some(function (x) { return x.homeroomStaffId === S.profile.staff_id; })); }
   function has(perm) { return S.role === 'superadmin' || (S.access[S.role] || []).indexOf(perm) > -1; }
   function can(page) { return !!S.role && allows(S.role, page); }
   // لمن له أكثر من دور (profiles.extra_roles): يعمل بدور واحد في كل مرة هو S.role، وكل أدواره في S.roles.

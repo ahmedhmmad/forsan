@@ -11,15 +11,16 @@
   function hm(t) { return String(t || '').slice(0, 5); }
   S.entry = function (r) { return { status: r.status, arrive: hm(r.arrive_time), leave: hm(r.leave_time), note: r.note || '' }; };
   // اليوم المسجَّل: من لا سجل له فيه يبقى بلا علامة حتى يختارها المستخدم
-  S.start = function (row, recorded) { return row ? S.entry(row) : recorded ? null : { status: 'present', arrive: '', leave: '', note: '' }; };
+  // onLeave: له إجازة يوم كامل موافق عليها، فيبدأ «غائب» كما سيسجّله الخادم، ويُعرض «إجازة»
+  S.start = function (row, recorded, onLeave) { return row ? S.entry(row) : recorded ? null : { status: onLeave ? 'absent' : 'present', arrive: '', leave: '', note: '' }; };
   function clean(id, c) {
     var here = c.status === 'present';
     return { id: id, status: c.status, arrive: here ? c.arrive : '', leave: here ? c.leave : '', note: c.note.trim() };
   }
-  S.changes = function (roll, saved, cur, recorded) {
+  S.changes = function (roll, saved, cur, recorded, onLeave) {
     return roll.reduce(function (out, p) {
       var c = cur[p.id]; if (!c) return out;
-      var now = clean(p.id, c), was = S.start(saved[p.id], recorded);
+      var now = clean(p.id, c), was = S.start(saved[p.id], recorded, onLeave && onLeave(p.id));
       if (was && JSON.stringify(now) === JSON.stringify(clean(p.id, was))) return out;
       now.was = saved[p.id] ? S.entry(saved[p.id]) : null;   // يرفض الخادم الحفظ إن غيّره غيرنا بعد فتح الكشف
       out.push(now);
@@ -60,6 +61,13 @@
   function records(from, to) {
     return U.all(function () { return sb().from('staff_attendance').select('*').gte('day', from).lte('day', to).order('day').order('staff_id'); });
   }
+  // طلبات الإجازة الموافق عليها المتقاطعة مع المدة. قبل تشغيل 22 لا إجازات
+  function leaves(from, to) {
+    return U.all(function () { return sb().from('leave_requests').select('*').eq('status', 'approved').lte('from_day', to).gte('to_day', from).order('from_day').order('id'); })
+      .catch(function (e) { if (/does not exist|schema cache|PGRST205|42P01/i.test(e.message + ' ' + e.code)) return []; throw e; });
+  }
+  function range(from, to) { var out = []; for (var d = from; d <= to && out.length < 800; d = U.addDays(d, 1)) out.push(d); return out; }
+  function join() { return Array.prototype.filter.call(arguments, Boolean).join(' · '); }
   var EXPORTS = '<button type="button" class="btn" data-pdf>PDF</button><button type="button" class="btn" data-xlsx>Excel</button>';
   // t: { title, head, rows, info: [سطر تحت العنوان], file, land, cls }. blocked(): سبب منع التصدير أو ''
   function wireExports(box, t, blocked) {
@@ -92,12 +100,15 @@
   function step(day, k) { do { day = U.addDays(day, k); } while (U.isOff(day)); return day; }
   function dayView(box, q) {
     var today = U.today(), day = U.isDay(q.day) && q.day <= today ? q.day : today;
-    return records(day, day).then(function (rows) {
+    return Promise.all([records(day, day), leaves(day, day)]).then(function (res) {
+      var rows = res[0], reqs = res[1], on = function (id) { return F.LEAVE.onDay(reqs, id, day); }, full = function (id) { return !!on(id).full; };
       var write = F.has('staff.attendance'), recorded = rows.length > 0, saved = {}, cur = {}, roll = S.roll(F.S.data.staff, day), inRoll = {};
       rows.forEach(function (r) { saved[r.staff_id] = r; });
-      roll.forEach(function (p) { inRoll[p.id] = 1; cur[p.id] = S.start(saved[p.id], recorded); });
+      roll.forEach(function (p) { inRoll[p.id] = 1; cur[p.id] = S.start(saved[p.id], recorded, full(p.id)); });
       var others = rows.filter(function (r) { return !inRoll[r.staff_id]; });   // سُجّلوا ثم صاروا غير نشطين
-      var list = write ? roll : roll.filter(function (p) { return saved[p.id]; });
+      var list = write ? roll : roll.filter(function (p) { return saved[p.id] || full(p.id); });
+      // «غائب» لصاحب الإجازة يُعرض «إجازة»
+      function shownAs(id, status) { return status === 'absent' && full(id) ? 'leave' : status; }
       var who = recorded ? rows.slice().sort(function (a, b) { return a.updated_at < b.updated_at ? 1 : -1; })[0].recorded_by : '';
       var next = step(day, 1);
 
@@ -112,20 +123,23 @@
           (write && roll.length ? '<div class="af-bar"><button type="button" class="btn primary" data-save></button><span class="save-state" data-count role="status"></span>' + (recorded && F.S.role === 'superadmin' ? '<button type="button" class="btn danger" data-clear>إلغاء تسجيل هذا اليوم</button>' : '') + '</div>' : '') + '</div>';
 
       function row(p, i) {
-        var c = cur[p.id], head = '<span class="num">' + (i + 1) + '</span><div><b>' + esc(p.name) + '</b><small>' + esc(p.job || p.category) + '</small></div>';
-        if (!write) return '<div class="af-row sa-row" data-cat="' + esc(p.category) + '" data-row="' + esc(p.id) + '">' + head + '<div><span class="tag">' + S.ST[c.status] + '</span></div><div class="num">' + (c.arrive ? 'وصول ' + c.arrive + ' ' : '') + (c.leave ? 'مغادرة ' + c.leave : '') + '</div><div>' + esc(c.note) + '</div></div>';
+        var c = cur[p.id], l = on(p.id), head = '<span class="num">' + (i + 1) + '</span><div><b>' + esc(p.name) + '</b><small>' + esc(p.job || p.category) + '</small>' +
+          (l.full ? '<small class="sa-leave">إجازة موافق عليها: ' + esc(l.full.reason) + '</small>' : '') + (l.periods.length ? '<small class="sa-leave">' + esc(F.LEAVE.note(l.periods)) + '</small>' : '') + '</div>';
+        var marks = !l.full ? MARKS : MARKS.filter(function (m) { return m !== 'leave' || (c && c.status === 'leave'); });
+        if (!write) { c = saved[p.id] ? c : S.start(undefined, false, true); return '<div class="af-row sa-row" data-cat="' + esc(p.category) + '" data-row="' + esc(p.id) + '">' + head + '<div><span class="tag">' + S.ST[shownAs(p.id, c.status)] + '</span></div><div class="num">' + (c.arrive ? 'وصول ' + c.arrive + ' ' : '') + (c.leave ? 'مغادرة ' + c.leave : '') + '</div><div>' + esc(c.note) + '</div></div>'; }
         function time(k, label) { return '<label>' + label + '<input type="time" data-' + k + ' value="' + (c ? c[k] : '') + '" aria-label="' + label + ' ' + esc(p.name) + '"></label>'; }
         return '<div class="af-row sa-row" data-cat="' + esc(p.category) + '" data-row="' + esc(p.id) + '">' + head +
-          '<div class="af-marks" role="radiogroup" aria-label="دوام ' + esc(p.name) + '">' + MARKS.map(function (m) { return '<label><input type="radio" name="s-' + esc(p.id) + '" value="' + m + '"' + (c && c.status === m ? ' checked' : '') + '><span class="st-' + m + '">' + S.ST[m] + '</span></label>'; }).join('') + '</div>' +
+          '<div class="af-marks" role="radiogroup" aria-label="دوام ' + esc(p.name) + '">' + marks.map(function (m) { var as = shownAs(p.id, m); return '<label><input type="radio" name="s-' + esc(p.id) + '" value="' + m + '"' + (c && c.status === m ? ' checked' : '') + '><span class="st-' + as + '">' + S.ST[as] + '</span></label>'; }).join('') + '</div>' +
           '<div class="sa-times' + (c && c.status === 'present' ? '' : ' off') + '">' + time('arrive', 'وصول') + time('leave', 'مغادرة') + '</div>' +
           '<input type="text" class="af-note" value="' + esc(c ? c.note : '') + '" maxlength="300" placeholder="ملاحظة أو سبب" aria-label="ملاحظة ' + esc(p.name) + '"' + (c ? '' : ' disabled') + '></div>';
       }
       function show() { box.querySelectorAll('[data-row]').forEach(function (el) { el.hidden = !!category && el.dataset.cat !== category; }); exportsFor(); }
       function exportsFor() {
-        var shown = rows.filter(function (r) { return !category || person(r.staff_id).category === category; }).sort(function (a, b) { return order(person(a.staff_id), person(b.staff_id)); });
+        var all = rows.length ? F.LEAVE.apply(rows, reqs, [day], today, F.S.data.staffById) : [];
+        var shown = all.filter(function (r) { return !category || person(r.staff_id).category === category; }).sort(function (a, b) { return order(person(a.staff_id), person(b.staff_id)); });
         wireExports(box, {
           title: 'دوام العاملين — ' + U.fullDay(day), head: ['الاسم', 'الوظيفة', 'الحالة', 'الوصول', 'المغادرة', 'ملاحظة'],
-          rows: shown.map(function (r) { var p = person(r.staff_id), e = S.entry(r); return [p.name, p.job, S.ST[e.status], e.arrive, e.leave, e.note]; }),
+          rows: shown.map(function (r) { var p = person(r.staff_id), e = S.entry(r); return [p.name, p.job, S.ST[e.status], e.arrive, e.leave, join(e.note, F.LEAVE.note(on(r.staff_id).periods))]; }),
           info: [U.fullDay(day)].concat(category ? ['الفئة: ' + category] : []), file: 'دوام العاملين ' + day,
         }, function () { return box.dirty && box.dirty() ? 'احفظ التعديلات أولًا ثم صدّر.' : ''; });
       }
@@ -140,10 +154,10 @@
       if (!write || !roll.length) return;
 
       var btn = box.querySelector('[data-save]'), count = box.querySelector('[data-count]');
-      function changed() { return S.changes(roll, saved, cur, recorded); }
+      function changed() { return S.changes(roll, saved, cur, recorded, full); }
       function refresh() {
         var c = { present: 0, absent: 0, excused: 0, leave: 0 }, late = 0, early = 0, none = 0, ch = changed().length;
-        roll.forEach(function (p) { var x = cur[p.id]; if (!x) return none++; c[x.status]++; if (x.status === 'present') { if (x.arrive) late++; if (x.leave) early++; } });
+        roll.forEach(function (p) { var x = cur[p.id]; if (!x) return none++; c[shownAs(p.id, x.status)]++; if (x.status === 'present') { if (x.arrive) late++; if (x.leave) early++; } });
         btn.textContent = recorded ? 'حفظ التعديلات' : 'تسجيل دوام اليوم'; btn.disabled = recorded && !ch;
         count.textContent = 'حاضر ' + c.present + ' · غائب ' + c.absent + ' · مأذون ' + c.excused + ' · إجازة ' + c.leave + ' · تأخير ' + late + ' · مغادرة ' + early + (none ? ' · بلا علامة ' + none : '') + (ch ? ' — تعديلات لم تُحفظ' : '');
       }
@@ -180,28 +194,37 @@
   var KEY = [['ح', 'present', 'حاضر'], ['ت', 'excused', 'تأخير'], ['خ', 'excused', 'خروج مبكر'], ['غ', 'absent', 'غائب'], ['م', 'excused', 'مأذون'], ['إ', 'leave', 'إجازة']];
   function monthView(box, q) {
     var months = U.months(), ym = months.indexOf(q.month) > -1 ? q.month : months[0], today = U.today(), all = U.monthDays(ym), last = all[all.length - 1];
-    return records(all[0], last).then(function (rows) {
-      var at = {}, recorded = {}, T = S.tally(rows);
-      rows.forEach(function (r) { at[r.staff_id + '|' + r.day] = r; recorded[r.day] = 1; });
-      var days = all.filter(function (d) { return d <= today && (recorded[d] || !U.isOff(d)); }), people = S.people(F.S.data.staff, last < today ? last : today, rows);
+    return Promise.all([records(all[0], last), leaves(all[0], last)]).then(function (res) {
+      var reqs = res[1], rows = F.LEAVE.apply(res[0], reqs, all, today, F.S.data.staffById), at = {}, recorded = {}, T = S.tally(rows);
+      rows.forEach(function (r) { at[r.staff_id + '|' + r.day] = r; });
+      res[0].forEach(function (r) { recorded[r.day] = 1; });
+      // الأيام القادمة التي فيها إجازة تظهر ولا تدخل في المجاميع
+      var ahead = all.filter(function (d) { return d > today && reqs.some(function (q) { return F.LEAVE.onDay(reqs, q.staff_id, d).full; }); });
+      var days = all.filter(function (d) { return d <= today && (recorded[d] || !U.isOff(d)); }).concat(ahead), people = S.people(F.S.data.staff, last < today ? last : today, rows);
+      function cell(p, d) {
+        var r = at[p.id + '|' + d], l = F.LEAVE.onDay(reqs, p.id, d);
+        if (!r && d > today && l.full) r = { status: 'leave' };
+        return { r: r, mark: S.mark(r), title: join(r && r.note, F.LEAVE.note(l.periods)) };
+      }
       function sums(p) { var t = T[p.id] || {}; return [t.absent || 0, t.excused || 0, t.leave || 0, t.late || 0, t.early || 0]; }
       var HEAD = ['غ', 'م', 'إ', 'ت', 'خ'], TITLES = ['أيام الغياب', 'أيام الإذن', 'أيام الإجازة', 'مرات التأخير', 'مرات الخروج المبكر'];
       box.innerHTML = '<div class="filters"><label class="field"><span>الشهر</span><select data-month>' + months.map(function (m) { return U.opt(m, U.monthName(m), ym); }).join('') + '</select></label><div class="actions">' + EXPORTS + '</div></div>' +
         '<div class="af-key">' + KEY.map(function (k) { return '<span><i class="af-c st-' + k[1] + '">' + k[0] + '</i> ' + k[2] + '</span>'; }).join('') + '</div>' +
         '<p class="save-state">انقر رقم اليوم لفتح كشفه وتعديله. اليوم الفارغ لم يُسجَّل.</p>' +
         (days.length && people.length ? '<div class="table-wrap af-sheetwrap"><table class="af-month"><thead><tr><th class="i">م</th><th class="nm">العامل</th>' +
-          days.map(function (d) { return '<th' + (recorded[d] ? '' : ' class="none"') + '><a href="' + url({ view: 'day', day: d }) + '"><small>' + esc(U.dayName(d).replace(/^ال/, '')) + '</small><b class="num">' + Number(d.slice(8)) + '</b></a></th>'; }).join('') +
+          days.map(function (d) { var head = '<small>' + esc(U.dayName(d).replace(/^ال/, '')) + '</small><b class="num">' + Number(d.slice(8)) + '</b>';
+            return '<th' + (recorded[d] ? '' : ' class="none"') + '>' + (d > today ? head : '<a href="' + url({ view: 'day', day: d }) + '">' + head + '</a>') + '</th>'; }).join('') +
           HEAD.map(function (h, i) { return '<th title="' + TITLES[i] + '">' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
           people.map(function (p, i) {
             return '<tr><td class="i">' + (i + 1) + '</td><td class="nm">' + esc(p.name) + '</td>' + days.map(function (d) {
-              var r = at[p.id + '|' + d], m = S.mark(r), cls = r ? (m === 'ت' || m === 'خ' ? 'excused' : r.status) : '';
-              return '<td><i class="af-c' + (cls ? ' st-' + cls : '') + '" title="' + esc(r ? r.note : '') + '">' + m + '</i></td>';
+              var x = cell(p, d), r = x.r, m = x.mark, cls = r ? (m === 'ت' || m === 'خ' ? 'excused' : r.status) : '';
+              return '<td><i class="af-c' + (cls ? ' st-' + cls : '') + '" title="' + esc(x.title) + '">' + m + '</i></td>';
             }).join('') + sums(p).map(function (v) { return '<td class="sum">' + (v || '') + '</td>'; }).join('') + '</tr>';
           }).join('') + '</tbody></table></div>' : '<div class="card empty">' + (people.length ? 'لم يبدأ دوام هذا الشهر بعد.' : 'لا عاملين نشطين.') + '</div>');
       var pick = box.querySelector('[data-month]'); pick.onchange = function () { location.hash = url({ view: 'month', month: pick.value }); };
       wireExports(box, {
         title: 'كشف دوام العاملين — ' + U.monthName(ym), head: ['الاسم'].concat(days.map(function (d) { return Number(d.slice(8)); }), HEAD),
-        rows: rows.length ? people.map(function (p) { return [p.name].concat(days.map(function (d) { return S.mark(at[p.id + '|' + d]); }), sums(p)); }) : [],
+        rows: rows.length || ahead.length ? people.map(function (p) { return [p.name].concat(days.map(function (d) { return cell(p, d).mark; }), sums(p)); }) : [],
         info: [U.monthName(ym), KEY.map(function (k) { return k[0] + ' ' + k[2]; }).join('، ')], file: 'دوام العاملين ' + ym, land: true, cls: 'af-monthprint',
       });
     });
@@ -211,8 +234,8 @@
   function reportView(box, q) {
     var today = U.today(), from = U.isDay(q.from) ? q.from : today.slice(0, 8) + '01', to = U.isDay(q.to) ? q.to : today;
     if (from > to) { var x = from; from = to; to = x; }
-    return records(from, to).then(function (rows) {
-      var T = S.tally(rows), people = Object.keys(T).map(person).sort(order), period = 'من ' + F.fmtDate(from) + ' إلى ' + F.fmtDate(to);
+    return Promise.all([records(from, to), leaves(from, to)]).then(function (res) {
+      var rows = F.LEAVE.apply(res[0], res[1], range(from, to), today, F.S.data.staffById), T = S.tally(rows), people = Object.keys(T).map(person).sort(order), period = 'من ' + F.fmtDate(from) + ' إلى ' + F.fmtDate(to);
       var head = ['الاسم', 'الوظيفة', 'حضور', 'غياب', 'إذن', 'إجازة', 'تأخير', 'مغادرة', 'تواريخ الغياب'];
       var data = people.map(function (p) { var t = T[p.id]; return [p.name, p.job, t.present, t.absent, t.excused, t.leave, t.late, t.early, t.days.map(function (d) { return d.slice(8) + '/' + d.slice(5, 7); }).join('، ')]; });
       function total(k) { return people.reduce(function (a, p) { return a + T[p.id][k]; }, 0); }
