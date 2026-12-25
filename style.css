@@ -880,3 +880,8 @@ dialog.im-dlg { width: min(1180px, 97vw); }
 .hr-link { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .hr-link input { flex: 1 1 260px; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
 .af table.t select[data-assign] { width: 100%; min-width: 170px; max-width: 260px; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+
+/* الدعم النفسي: النصوص الطويلة تحفظ أسطرها */
+.psy-text { white-space: pre-line; overflow-wrap: anywhere; min-width: 160px; max-width: 320px; }
+.psy .af-acts { flex-wrap: wrap; }
+@media print { .psy-sheet .pr-t td { white-space: pre-line; } }

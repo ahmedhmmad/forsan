@@ -54,3 +54,14 @@ test('البحث بالاسم والفترة والشعبة والنوع', () =>
   assert.deepEqual(ids({ kind: 'draft' }), [3]);
   assert.deepEqual(ids({ from: '2026-12-10', to: '2026-12-20' }), [2, 3]);
 });
+
+FG.register = () => {};
+FG.AFF.message = (e) => 'عام: ' + e.message;
+vm.runInNewContext(read('js/psych.js'), { FG });
+
+test('خطأ قاعدة غير مجهّزة يذكر ما يُشغَّل، وغيره يمر كما هو', () => {
+  for (const e of [{ code: 'PGRST205', message: "Could not find the table 'public.psych_sessions' in the schema cache" }, { code: '42P01', message: 'relation does not exist' }, { code: 'PGRST202', message: 'Could not find the function' }]) {
+    assert.match(P.message(e), /23_psych_support\.sql.*17_permissions\.sql/);
+  }
+  assert.equal(P.message({ message: 'تغيّر السجل' }), 'عام: تغيّر السجل');
+});
