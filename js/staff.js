@@ -16,9 +16,15 @@
   F.register('staff', function (app, q) {
     // acc: حسابات الدخول للمدير العام وحده، مهما كانت صلاحيات العاملين
     var d = F.S.data, on = !F.S.local, canAdd = on && F.has('staff.add'), canEdit = on && F.has('staff.edit'), canView = on && F.has('staff.private'), acc = on && F.S.role === 'superadmin', accounts = {};
-    var homeroom = acc && q && q.tab === 'homeroom', TABS = !acc ? '' : '<div class="tabs af-tabs no-print" role="tablist">' + [['', 'قائمة العاملين'], ['homeroom', 'مربو الصفوف']].map(function (t) {
-      return '<a class="tab" role="tab" href="#/staff' + (t[0] ? '?tab=' + t[0] : '') + '" aria-selected="' + (!!t[0] === !!homeroom) + '">' + t[1] + '</a>'; }).join('') + '</div>';
-    if (homeroom) {   // التبويب في js/homeroom.js
+    var att = on && F.has('staff.att_view'), tab = q && ((att && q.tab === 'attendance') || (acc && q.tab === 'homeroom')) ? q.tab : '';
+    var tabs = [['', 'قائمة العاملين']].concat(att ? [['attendance', 'الحضور والغياب']] : [], acc ? [['homeroom', 'مربو الصفوف']] : []);
+    var TABS = tabs.length < 2 ? '' : '<div class="tabs af-tabs no-print" role="tablist">' + tabs.map(function (t) {
+      return '<a class="tab" role="tab" href="#/staff' + (t[0] ? '?tab=' + t[0] : '') + '" aria-selected="' + (t[0] === tab) + '">' + t[1] + '</a>'; }).join('') + '</div>';
+    if (tab === 'attendance') {   // التبويب في js/staff-attendance.js
+      app.innerHTML = '<div class="page-head no-print"><div><h2>العاملون</h2><p>حضور العاملين وغيابهم وتأخيرهم</p></div></div>' + TABS + '<div id="stf-att"></div>';
+      return F.SATT.tab(F.el('stf-att'), q);
+    }
+    if (tab === 'homeroom') {   // التبويب في js/homeroom.js
       app.innerHTML = '<div class="page-head"><div><h2>العاملون</h2><p>اختر المعلم وعلّم صفوفه، فيسجّل حضور طلابها وحدها.</p></div></div>' + TABS + '<div id="stf-hr"></div>';
       return F.HR.adminTab(F.el('stf-hr'));
     }

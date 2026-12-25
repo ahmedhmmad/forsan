@@ -715,6 +715,15 @@ dialog.ed-dlg { width: min(880px, 96vw); max-height: 92vh; }
 .af-marks input:checked + .st-present { background: var(--green); color: #fff; }
 .af-marks input:checked + .st-absent { background: var(--red); color: #fff; }
 .af-marks input:checked + .st-excused { background: var(--amber); color: #fff; }
+.af-marks input:checked + .st-leave { background: var(--sky-deep); color: #fff; }
+.sa-row { display: flex; flex-wrap: wrap; }   /* يلتف حسب العرض المتاح، فلا يخرج عن الصفحة */
+.sa-row > .num { flex: 0 0 24px; } .sa-row > .num + div { flex: 1 1 130px; } .sa-row > .af-note { flex: 1 1 130px; width: 130px; min-width: 0; }
+.sa-row > div > small { display: block; color: var(--muted); }
+.sa-row[hidden] { display: none; }
+.sa-times.off { visibility: hidden; }   /* يبقى مكانها فلا تنزاح الملاحظة */
+.sa-times { display: flex; gap: 8px; flex: 0 0 auto; }
+.sa-times label { display: grid; font-size: 12px; color: var(--muted); }
+.sa-times input { width: 112px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; font: inherit; color: var(--ink); background: #fff; }
 .af-marks input:focus-visible + span { outline: 3px solid rgba(27, 143, 214, .6); outline-offset: -3px; }
 .af-note, .af-text { width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; color: inherit; }
 .af-text { resize: vertical; line-height: 1.8; }
@@ -782,6 +791,7 @@ button.af-c:focus-visible { outline: 3px solid rgba(27, 143, 214, .6); outline-o
 @media (max-width: 700px) {
   .af-row { grid-template-columns: 24px 1fr; } .af-row .af-marks, .af-row .af-note { grid-column: 2; }
   .af-marks label { flex: 1; } .af-marks span { min-width: 0; height: 44px; }
+  .sa-row > .num + div { flex-basis: calc(100% - 40px); } .sa-row > :nth-child(n+3) { flex: 1 1 100%; } .sa-times.off { display: none; }
   .af-month td.nm, .af-month th.nm { min-width: 120px; max-width: 130px; padding: 0 6px; font-size: 13px; }
   .af-month .i { display: none; } .af-month tfoot td:first-child { display: none; }
   .af-day { width: 100%; } .af-day .field { flex: 1; min-width: 0; }

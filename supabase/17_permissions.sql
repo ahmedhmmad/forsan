@@ -43,7 +43,9 @@ language sql immutable set search_path = '' as $$
     (22, 'supervision.write', '{staff.view,supervision.view}'),
     (23, 'supervision.approve', '{staff.view,supervision.view}'),
     (24, 'supervision.settings', '{staff.view,supervision.view}'),
-    (25, 'supervision.own', '{}')
+    (25, 'supervision.own', '{}'),
+    (26, 'staff.att_view', '{staff.view}'),
+    (27, 'staff.attendance', '{staff.view,staff.att_view}')
 $$;
 revoke all on function public.perm_catalog() from public, anon, authenticated;
 
@@ -60,9 +62,9 @@ create table if not exists public.user_groups (
   updated_at timestamptz not null default now()
 );
 insert into public.user_groups (key, name, builtin, sort, perms) values
-  ('manager', 'مدير', true, 1, '{students.view,students.file,affairs.view,staff.view,staff.private,grades.view,reports.view,supervision.view,supervision.approve}'),
+  ('manager', 'مدير', true, 1, '{students.view,students.file,affairs.view,staff.view,staff.private,grades.view,reports.view,supervision.view,supervision.approve,staff.att_view}'),
   ('supervisor', 'مشرف تربوي', true, 2, '{students.view,affairs.view,staff.view,supervision.view,supervision.write}'),
-  ('registrar', 'سكرتارية', true, 3, '{students.view,affairs.view,affairs.attendance,affairs.leaves,affairs.permits,affairs.discipline,affairs.messages,staff.view}'),
+  ('registrar', 'سكرتارية', true, 3, '{students.view,affairs.view,affairs.attendance,affairs.leaves,affairs.permits,affairs.discipline,affairs.messages,staff.view,staff.att_view,staff.attendance}'),
   ('teacher', 'معلم', true, 4, '{grades.own,supervision.own}')
 on conflict (key) do nothing;
 
@@ -254,6 +256,81 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.supervisor_staff() from public, anon;
 grant execute on function public.supervisor_staff() to authenticated;
+
+-- ---------- دوام العاملين (الجدول في 21_staff_attendance.sql؛ بعد تشغيله يُعاد تشغيل هذا الملف) ----------
+do $$ begin
+  if to_regclass('public.staff_attendance') is not null then
+    drop policy if exists staff_attendance_read on public.staff_attendance;
+    create policy staff_attendance_read on public.staff_attendance for select to authenticated using ((select public.has_perm('staff.att_view')));
+  end if;
+end $$;
+
+-- حفظ يوم، كله أو لا شيء. p_rows: ما غيّره المستخدم [{ id, status, arrive, leave, note, was }]، فلا يعيد علامات سجّلها غيره.
+-- was: ما كان أمامه عند فتح الكشف { status, arrive, leave, note }، أو null إن لم يكن للعامل سجل. إن غيّره غيره بعدها يُرفض الحفظ.
+-- أول تسجيل لليوم: بقية من في p_roll (من رآهم في الكشف) يُسجَّلون حاضرين. اليوم المسجَّل من قبل لا يُضاف إليه إلا p_rows.
+create or replace function public.staff_attendance_save(p_day date, p_rows jsonb, p_roll jsonb default '[]') returns int
+language plpgsql security definer set search_path = '' as $$
+declare m jsonb; who text; fresh boolean; here boolean; old record; seen jsonb; same boolean;
+begin
+  if not public.has_perm('staff.attendance') then raise insufficient_privilege; end if;
+  if p_day is null then raise exception 'اختر اليوم'; end if;
+  if p_day > (now() at time zone 'Africa/Cairo')::date then raise exception 'لا يُسجَّل الحضور ليوم لم يأتِ بعد'; end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' then raise exception 'بيانات الحضور غير صالحة'; end if;
+  -- بلا سياسة القراءة (17 شُغّل قبل 21 ولم يُعَد) يُحفظ ما لا يراه أحد
+  if not exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'staff_attendance' and policyname = 'staff_attendance_read') then
+    raise exception 'دوام العاملين لم يُجهَّز بعد: أعد تشغيل 17_permissions.sql بعد 21_staff_attendance.sql، ثم حدّث الصفحة.';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('staff_attendance ' || p_day));   -- حفظان لليوم نفسه يتتابعان
+  who := public.my_display_name();
+  fresh := not exists (select 1 from public.staff_attendance x where x.day = p_day);
+  for m in select * from jsonb_array_elements(p_rows) loop
+    if not exists (select 1 from public.staff s where s.id = m ->> 'id' and s.status = 'نشط' and (s.start_date is null or s.start_date <= p_day)) then
+      raise exception 'تغيّرت قائمة العاملين بعد أن فتحتها. حدّث الصفحة ثم أعد المحاولة.';
+    end if;
+    here := m ->> 'status' = 'present';
+    select * into old from public.staff_attendance x where x.staff_id = m ->> 'id' and x.day = p_day;
+    if found then
+      seen := m -> 'was';
+      -- بلا was: لم يرَ سجلًا، فلا يُستبدل إلا «حاضر» بلا وقت ولا ملاحظة (ما يُسجَّل تلقائيًا)
+      if jsonb_typeof(seen) is distinct from 'object' then seen := '{"status": "present"}'; end if;
+      same := old.status = seen ->> 'status' and old.arrive_time is not distinct from nullif(seen ->> 'arrive', '')::time
+        and old.leave_time is not distinct from nullif(seen ->> 'leave', '')::time and old.note = btrim(coalesce(seen ->> 'note', ''));
+      -- من طابق تعديلُه المحفوظَ لا يخسر أحد شيئًا
+      if not same and not (old.status = m ->> 'status' and old.note = btrim(coalesce(m ->> 'note', ''))
+          and old.arrive_time is not distinct from case when here then nullif(m ->> 'arrive', '')::time end
+          and old.leave_time is not distinct from case when here then nullif(m ->> 'leave', '')::time end) then
+        raise exception 'عدّل شخص آخر دوام «%» بعد أن فتحت الكشف. حدّث الصفحة ثم أعد المحاولة.', (select s.name from public.staff s where s.id = m ->> 'id');
+      end if;
+    end if;
+    insert into public.staff_attendance (staff_id, day, status, arrive_time, leave_time, note, recorded_by)
+    values (m ->> 'id', p_day, m ->> 'status', case when here then nullif(m ->> 'arrive', '')::time end,
+      case when here then nullif(m ->> 'leave', '')::time end, btrim(coalesce(m ->> 'note', '')), who)
+    on conflict (staff_id, day) do update set status = excluded.status, arrive_time = excluded.arrive_time, leave_time = excluded.leave_time,
+      note = excluded.note, recorded_by = excluded.recorded_by, updated_at = now();
+  end loop;
+  if fresh then
+    insert into public.staff_attendance (staff_id, day, status, recorded_by)
+    select s.id, p_day, 'present', who from public.staff s
+    where s.status = 'نشط' and (s.start_date is null or s.start_date <= p_day) and coalesce(p_roll, '[]'::jsonb) ? s.id
+    on conflict (staff_id, day) do nothing;
+  end if;
+  return (select count(*) from public.staff_attendance x where x.day = p_day);
+end $$;
+revoke all on function public.staff_attendance_save(date, jsonb, jsonb) from public, anon;
+grant execute on function public.staff_attendance_save(date, jsonb, jsonb) to authenticated;
+
+-- إلغاء تسجيل يوم سُجّل خطأً
+create or replace function public.staff_attendance_clear(p_day date) returns int
+language plpgsql security definer set search_path = '' as $$
+declare c int;
+begin
+  if public.my_role() is distinct from 'superadmin' then raise insufficient_privilege; end if;
+  delete from public.staff_attendance where day = p_day;
+  get diagnostics c = row_count;
+  return c;
+end $$;
+revoke all on function public.staff_attendance_clear(date) from public, anon;
+grant execute on function public.staff_attendance_clear(date) to authenticated;
 
 -- ---------- الدرجات ----------
 -- هل الطالب نشط وفي شعبة كُلّف بها المستخدم الحالي في هذه المادة؟
