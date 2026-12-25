@@ -4,7 +4,8 @@
   var LABELS = { sections: 'الشعب', staff: 'العاملون', staff_details: 'تفاصيل العاملين', students: 'الطلاب', student_details: 'ملفات الطلاب',
     profiles: 'المستخدمون', user_groups: 'مجموعات الصلاحيات', teacher_classes: 'تكليفات المعلمين', grade_items: 'بنود الدرجات', grades: 'الدرجات',
     visits: 'الزيارات الإشرافية', visit_statements: 'عبارات الزيارات', teacher_evals: 'تقييم المعلمين', supervision_settings: 'إعدادات الإشراف',
-    attendance: 'الحضور والغياب', student_leaves: 'إجازات الطلاب', student_permits: 'أذونات الطلاب', discipline_records: 'المخالفات', wa_templates: 'قوالب الرسائل', wa_messages: 'أرشيف الرسائل' };
+    attendance: 'الحضور والغياب', student_leaves: 'إجازات الطلاب', student_permits: 'أذونات الطلاب', discipline_records: 'المخالفات', wa_templates: 'قوالب الرسائل', wa_messages: 'أرشيف الرسائل',
+    psych_consultations: 'استشارات الدعم النفسي', psych_followups: 'متابعة الدعم النفسي', psych_sessions: 'جلسات الإرشاد الفردي', psych_groups: 'حصص التوجيه الجمعي' };
   function two(v) { return ('0' + v).slice(-2); }
   function when(iso) { var d = new Date(iso); return isNaN(d) ? 'غير معروف' : d.toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'long', timeStyle: 'short' }); }
 
