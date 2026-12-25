@@ -10,13 +10,13 @@
   P.STATUS = { draft: 'مسودة', review: 'بانتظار الاعتماد', approved: 'معتمد' };
 
   function between(r, f) { return (!f.from || r.day >= f.from) && (!f.to || r.day <= f.to); }
-  // f: { from, to, name, section, kind }. حصة التوجيه بلا طالب: يُبحث في موضوعها وشعبها
+  // f: { from, to, name, section, kind }. سجل الطالب: section اسم الشعبة المحفوظ في السجل. حصة التوجيه بلا طالب: section معرّف الشعبة، ويُبحث في موضوعها
   P.filter = function (rows, f, studentOf) {
     var words = F.norm(f.name || '').split(' ').filter(Boolean);
     return rows.filter(function (r) {
       var s = r.student_id ? studentOf(r.student_id) : null, text = F.norm(s ? s.name : r.topic);
       return between(r, f) && (!f.kind || (r.kind || r.domain || r.problem || r.status) === f.kind) &&
-        (!f.section || (s ? s.sectionId === f.section : (r.section_ids || []).indexOf(f.section) > -1)) &&
+        (!f.section || (s ? r.section_name === f.section : (r.section_ids || []).indexOf(f.section) > -1)) &&
         words.every(function (w) { return text.indexOf(w) > -1; });
     });
   };

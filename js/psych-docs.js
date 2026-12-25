@@ -2,7 +2,7 @@
 // ما أُرسل أو اعتُمد لا يُعدَّل ولا يُحذف؛ القاعدة تفرض ذلك (supabase/17_permissions.sql).
 (function () {
   var F = FG, esc = F.esc, P = F.PSY, U = F.AFF, sb = function () { return F.S.sb; };
-  var GONE = 'أُرسل هذا السجل للاعتماد أو حُذف. حدّث الصفحة.';
+  var GONE = 'تغيّر هذا السجل أو أُرسل للاعتماد أو حُذف بعد أن فتحته. انسخ ما كتبت ثم حدّث الصفحة.';
   var TITLE = { session: 'نموذج جلسة إرشاد فردي', group: 'نموذج حصة توجيه جمعي' };
 
   P.actions = function (row) {

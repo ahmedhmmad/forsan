@@ -43,13 +43,16 @@ test('الإحصاءات تعدّ كل ما في الفترة وتُظهر ال�
 
 test('البحث بالاسم والفترة والشعبة والنوع', () => {
   const who = { p1: { name: 'أحمد علي', sectionId: 's1' }, p2: { name: 'منى', sectionId: 's2' } };
-  const rows = [{ id: 1, student_id: 'p1', day: '2026-12-01', kind: 'urgent' }, { id: 2, student_id: 'p2', day: '2026-12-10', problem: 'social' },
+  const rows = [{ id: 1, student_id: 'p1', day: '2026-12-01', kind: 'urgent', section_name: 'الأول' }, { id: 2, student_id: 'p2', day: '2026-12-10', problem: 'social', section_name: 'الثاني' },
     { id: 3, section_ids: ['s2', 's3'], topic: 'التنمر', day: '2026-12-20', status: 'draft' }];
   const ids = (f) => plain(P.filter(rows, f, (id) => who[id]).map((r) => r.id));
   assert.deepEqual(ids({}), [1, 2, 3]);
   assert.deepEqual(ids({ name: 'احمد' }), [1]);
   assert.deepEqual(ids({ name: 'تنمر' }), [3]);
-  assert.deepEqual(ids({ section: 's2' }), [2, 3]);
+  assert.deepEqual(ids({ section: 's2' }), [3]);
+  // سجل الطالب يُفلتر بالشعبة المحفوظة المعروضة في السطر، لا بشعبته الحالية
+  assert.deepEqual(ids({ section: 'الأول' }), [1]);
+  assert.deepEqual(ids({ section: 'الثاني' }), [2]);
   assert.deepEqual(ids({ kind: 'social' }), [2]);
   assert.deepEqual(ids({ kind: 'draft' }), [3]);
   assert.deepEqual(ids({ from: '2026-12-10', to: '2026-12-20' }), [2, 3]);
@@ -102,4 +105,15 @@ test('مطبوعة الجلسة: عناوين النموذج، واليوم من
 test('المعتمدة فيها اسم المعتمِد وتاريخه، ومطبوعة الحصة بعناوينها', () => {
   const h = P.docHtml('group', { day: '2026-12-20', section_names: 'الأول، الثاني', topic: 'التنمر', goals: 'g', tools: 't', points: 'p', recommendations: 'r', status: 'approved', sent_by: 'المرسلة', created_by_name: 'غيرها', approved_by: 'المدير', approved_at: '2026-12-21T10:00:00+00:00' });
   for (const t of ['ثانياً: الأهداف', 'ثالثاً: الأدوات المستخدمة', 'رابعاً: النقاط التي تم مناقشتها', 'خامساً: التوصيات', 'الأول، الثاني', 'التنمر', '[المشرفة التربوية:المرسلة][اعتماد مدير المركز:المدير]', 'تاريخ الاعتماد: 21/12/2026']) assert.ok(h.includes(t), t);
+});
+
+test('تعديل سجل يشترط النسخة التي فُتحت، فلا يمحو نموذج قديم ما كُتب بعدها', () => {
+  const calls = [];
+  const b = { insert: (v) => (calls.push(['insert', v]), b), update: (v) => (calls.push(['update', v]), b), eq: (c, v) => (calls.push(['eq', c, v]), b), select: () => b };
+  FG.S.sb = { from: (t) => (calls.push(['from', t]), b) };
+  P.write('psych_sessions', { id: 'r1', updated_at: '2026-12-20T10:00:00.123456+00:00' }, { goal: 'g' });
+  assert.deepEqual(plain(calls), [['from', 'psych_sessions'], ['update', { goal: 'g' }], ['eq', 'id', 'r1'], ['eq', 'updated_at', '2026-12-20T10:00:00.123456+00:00']]);
+  calls.length = 0;
+  P.write('psych_followups', null, { note: 'n' });
+  assert.deepEqual(plain(calls), [['from', 'psych_followups'], ['insert', { note: 'n' }]]);
 });

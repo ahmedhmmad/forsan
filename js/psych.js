@@ -15,6 +15,11 @@
   P.load = function (table) {
     return U.all(function () { return sb().from(table).select('*').order('day', { ascending: false }).order('created_at', { ascending: false }).order('id'); });
   };
+  // التعديل يشترط النسخة التي فُتحت (updated_at): إن تغيّر السجل بعدها لا يتأثر صف
+  P.write = function (table, rec, v) {
+    var t = sb().from(table);
+    return rec ? t.update(v).eq('id', rec.id).eq('updated_at', rec.updated_at) : t.insert(v);
+  };
   P.text = function (v) { return v ? '<div class="psy-text">' + esc(v) + '</div>' : ''; };
   P.period = function (f) { return f.from || f.to ? 'الفترة' + (f.from ? ' من ' + F.fmtDate(f.from) : '') + (f.to ? ' إلى ' + F.fmtDate(f.to) : '') : ''; };
 
@@ -43,10 +48,11 @@
     return P.load(D.table).then(function (all) {
       box.innerHTML = '<div class="filters"><label class="field"><span>من</span><input type="date" data-f="from" value="' + st.from + '"></label><label class="field"><span>إلى</span><input type="date" data-f="to" value="' + st.to + '"></label>' +
         '<label class="field"><span>' + D.kindLabel + '</span><select data-f="kind">' + U.opt('', 'الكل', st.kind) + P.opts(D.kinds).map(function (o) { return U.opt(o[0], o[1], st.kind); }).join('') + '</select></label>' +
-        '<label class="field"><span>الشعبة</span><select data-f="section">' + U.sectionOpts(st.section) + '</select></label>' +
+        '<label class="field"><span>الشعبة</span><select data-f="section"></select></label>' +
         '<label class="field grow"><span>' + (D.student ? 'اسم الطالب' : 'الموضوع') + '</span><input type="search" data-f="name" value="' + esc(st.name) + '" placeholder="بحث"></label></div>' +
         '<div class="af-tools"><div class="actions">' + (write ? '<button type="button" class="btn primary" data-add>' + D.add + '</button>' : '') + '<button type="button" class="btn" data-print>طباعة السجل</button><button type="button" class="btn" data-xlsx>Excel</button></div><span class="save-state" data-n role="status"></span></div><div data-list></div>';
       var out = box.querySelector('[data-list]'), shown = PAGE, rows = [];
+      box.querySelector('[data-f=section]').innerHTML = sectionOpts(D, all, st.section);
       function acts(r) {
         return (D.acts ? D.acts(r) : (write ? '<button type="button" class="btn sm" data-act="edit">تعديل</button><button type="button" class="btn sm danger" data-act="delete">حذف</button>' : ''));
       }
@@ -85,6 +91,17 @@
       if (s) box.ready = function () { history.replaceState(null, '', '#/psych?tab=' + D.tab); P.form(D, null, s.id); };
     });
   };
+  // سجلات الطلاب تُفلتر باسم الشعبة المحفوظ (ولو لم يبق فيها طالب نشط)، والحصص بمعرّفها
+  function sectionOpts(D, all, cur) {
+    var seen = {}, list = [];
+    function add(value, label) { if (value && !seen[value]) { seen[value] = 1; list.push([value, label]); } }
+    U.sections().forEach(function (x) { add(D.student ? x.name : x.id, x.name); });
+    all.forEach(function (r) {
+      if (D.student) add(r.section_name, r.section_name);
+      else (r.section_ids || []).forEach(function (id) { var x = F.S.data.secById[id]; if (x) add(id, x.name); });
+    });
+    return U.opt('', 'كل الشعب', cur) + list.map(function (o) { return U.opt(o[0], o[1], cur); }).join('');
+  }
   function who(D, r) { return D.noun + (D.student ? ' — ' + U.student(r.student_id).name : '') + ' بتاريخ ' + F.fmtDate(r.day); }
   P.remove = function (D, r, button) {
     if (!confirm('سيُحذف ' + who(D, r) + ' نهائيًا. هل تريد المتابعة؟')) return;
@@ -105,9 +122,8 @@
         if (v.section_ids && !v.section_ids.length) return { error: 'اختر شعبة واحدة على الأقل' };
         var long = D.form.find(function (f) { return String(v[f.k] || '').length > MAX; });
         if (long) return { error: long.label + ': النص أطول من ' + MAX + ' حرف' };
-        var t = sb().from(D.table);
-        return (rec ? t.update(v).eq('id', rec.id) : t.insert(v)).select('id').then(U.ok).then(function (rows) {
-          if (!rows.length) return { error: D.gone || 'هذا السجل محذوف من قبل. حدّث الصفحة.' };
+        return P.write(D.table, rec, v).select('id').then(U.ok).then(function (rows) {
+          if (!rows.length) return { error: D.gone || 'تغيّر هذا السجل أو حُذف بعد أن فتحته. انسخ ما كتبت ثم حدّث الصفحة.' };
           U.after(rec ? 'حُفظ التعديل.' : 'حُفظ السجل.');
         }).catch(function (e) { return { error: P.message(e) }; });
       },
