@@ -885,3 +885,12 @@ dialog.im-dlg { width: min(1180px, 97vw); }
 .psy-text { white-space: pre-line; overflow-wrap: anywhere; min-width: 160px; max-width: 320px; }
 .psy .af-acts { flex-wrap: wrap; }
 @media print { .psy-sheet .pr-t td { white-space: pre-line; } }
+.psy-note { font-size: 12.5px; color: var(--muted); max-width: 240px; white-space: pre-line; overflow-wrap: anywhere; margin-top: 4px; }
+.psy-secs { border: 1px solid var(--line); border-radius: 11px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; max-height: 150px; overflow: auto; }
+.psy-secs legend { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.psy-secs label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.psy-kv { width: 100%; border-collapse: collapse; }
+.psy-kv th, .psy-kv td { border: 1px solid var(--line); padding: 4px 8px; text-align: start; }
+.psy-kv th { width: 22%; background: #F2F8FC; }
+.psy-part { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 22mm; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.8; }
+.psy-ok { margin-top: 10px; font-weight: 600; }

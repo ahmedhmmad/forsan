@@ -65,3 +65,41 @@ test('خطأ قاعدة غير مجهّزة يذكر ما يُشغَّل، وغ�
   }
   assert.equal(P.message({ message: 'تغيّر السجل' }), 'عام: تغيّر السجل');
 });
+
+FG.fmtDate = (d) => (d ? d.split('-').reverse().join('/') : '');
+FG.esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+Object.assign(FG.AFF, {
+  dayName: (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('ar-EG', { weekday: 'long', timeZone: 'UTC' }),
+  dayOf: (iso) => iso.slice(0, 10), principal: () => 'مدير المركز الحالي',
+  signs: (list) => list.map((p) => '[' + p[0] + ':' + (p[1] || '') + ']').join(''),
+});
+let perms = [];
+FG.has = (p) => perms.includes(p);
+vm.runInNewContext(read('js/psych-docs.js'), { FG });
+
+test('أزرار كل حالة حسب الصلاحية', () => {
+  const acts = (p, status) => { perms = p; return plain(P.actions({ status })); };
+  const writer = ['psych.view', 'psych.write'], boss = ['psych.view', 'psych.approve'];
+  assert.deepEqual(acts(writer, 'draft'), ['edit', 'send', 'delete', 'print']);
+  assert.deepEqual(acts(writer, 'review'), ['view', 'print']);
+  assert.deepEqual(acts(writer, 'approved'), ['view', 'print']);
+  assert.deepEqual(acts(boss, 'draft'), ['view', 'print']);
+  assert.deepEqual(acts(boss, 'review'), ['view', 'approve', 'return', 'print']);
+  assert.deepEqual(acts(boss, 'approved'), ['view', 'return', 'print']);
+  assert.deepEqual(acts(['psych.view'], 'review'), ['view', 'print']);
+});
+
+const SESSION = { day: '2026-12-20', section_name: 'الأول (أ)', domain: 'psych', goal: '<script>x</script>', techniques: 'حوار', process: 'سطر\nثان', recommendations: 'متابعة', status: 'draft', sent_by: '', created_by_name: 'مشرفة', approved_by: '', approved_at: null };
+
+test('مطبوعة الجلسة: عناوين النموذج، واليوم من التاريخ، والنص مهرَّب', () => {
+  const h = P.docHtml('session', SESSION, { name: 'أحمد' });
+  for (const t of ['وحدة الإرشاد النفسي والتوجيه الطلابي', 'أولاً: البيانات الأساسية', 'ثانياً: الهدف من الجلسة', 'ثالثاً: الفنيات المستخدمة', 'رابعاً: سير الجلسة', 'خامساً: التوصيات', 'أحمد', 'الأول (أ)', 'الأحد', '20/12/2026', 'نفسي', 'سطر\nثان']) assert.ok(h.includes(t), t);
+  assert.ok(!h.includes('<script>'));
+  assert.ok(h.includes('[المشرفة التربوية:مشرفة][اعتماد مدير المركز:مدير المركز الحالي]'));
+  assert.ok(!h.includes('تاريخ الاعتماد'));
+});
+
+test('المعتمدة فيها اسم المعتمِد وتاريخه، ومطبوعة الحصة بعناوينها', () => {
+  const h = P.docHtml('group', { day: '2026-12-20', section_names: 'الأول، الثاني', topic: 'التنمر', goals: 'g', tools: 't', points: 'p', recommendations: 'r', status: 'approved', sent_by: 'المرسلة', created_by_name: 'غيرها', approved_by: 'المدير', approved_at: '2026-12-21T10:00:00+00:00' });
+  for (const t of ['ثانياً: الأهداف', 'ثالثاً: الأدوات المستخدمة', 'رابعاً: النقاط التي تم مناقشتها', 'خامساً: التوصيات', 'الأول، الثاني', 'التنمر', '[المشرفة التربوية:المرسلة][اعتماد مدير المركز:المدير]', 'تاريخ الاعتماد: 21/12/2026']) assert.ok(h.includes(t), t);
+});
