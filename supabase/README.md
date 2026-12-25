@@ -32,7 +32,7 @@
 نشرها: `supabase functions deploy create-user` (أو عبر لوحة Supabase › Edge Functions). `verify_jwt` مفعّل. لا تعرف المجموعات الجديدة: ينشئ الموقع حسابها «بانتظار التفعيل» ثم يحدد مجموعته بـ `set_user_role()`.
 
 ## Edge Function: send-whatsapp
-`functions/send-whatsapp/index.ts` ترسل رسائل أولياء الأمور من **الطلاب ← الرسائل** عبر خدمة SendWhats. لمن له صلاحية `affairs.messages` (تفحصها بـ `has_perm()` من الملف 17، فانشرها بعد تشغيله)، ولا ترسل شيئًا من تلقاء نفسها: كل إرسال بضغطة في الموقع.
+`functions/send-whatsapp/index.ts` ترسل رسائل أولياء الأمور والعاملين من **الطلاب ← الرسائل** عبر خدمة SendWhats. رسائل العاملين يلزمها `staff.view` أيضًا، وبعد تحديث الملف أعد نشر الدالة. لمن له صلاحية `affairs.messages` (تفحصها بـ `has_perm()` من الملف 17، فانشرها بعد تشغيله)، ولا ترسل شيئًا من تلقاء نفسها: كل إرسال بضغطة في الموقع.
 - نشرها: `supabase functions deploy send-whatsapp` (أو من لوحة Supabase › Edge Functions). `verify_jwt` مفعّل.
 - السرّان في Edge Functions › Secrets: `SENDWHATS_API_URL` و`SENDWHATS_API_KEY`، بحساب خاص بالمركز. لا يُكتبان في أي ملف.
 - الأرقام تُقرأ من `students.phone` (هاتف ولي الأمر) داخل الدالة، والإخوة على رقم واحد في رسالة واحدة.

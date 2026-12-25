@@ -1,4 +1,4 @@
-// رسائل واتساب لأولياء الأمور عبر خدمة SendWhats، من شاشة «الطلاب». للمدير العام والسكرتارية فقط.
+// رسائل واتساب لأولياء الأمور والعاملين عبر خدمة SendWhats، من شاشة «الطلاب». لمن له صلاحية affairs.messages.
 // لا يُرسل شيء تلقائيًا: كل إرسال بضغطة من المستخدم بعد مراجعة القائمة. وكل رسالة تُحفظ في الأرشيف (wa_messages).
 // المفتاحان السريان SENDWHATS_API_URL و SENDWHATS_API_KEY في أسرار الدالة، ولا يصلان إلى المتصفح.
 //
@@ -8,8 +8,10 @@
 //   absence  { student_ids? }  غائبو اليوم فقط، بنص القالب «absence»، ولا تتكرر لمن أُبلغ عنه اليوم
 //   absence-day  { day, student_ids? }  مثلها ليوم بعينه (اليوم أو يوم سابق)، بتاريخه في النص
 //   repeat   { from, to, min, student_ids? }  تكرار الغياب، والعدد يُحسب هنا من سجل الحضور
+//   send-staff { batch_id, kind, title, text, staff_ids }  للعاملين النشطين، ويلزمها staff.view أيضًا
 //   refresh  { batch_ids }  تحديث حالات الرسائل في الأرشيف
-// الأرقام تُقرأ هنا من students.phone (هاتف ولي الأمر) ولا تُقبل من الصفحة. الإخوة على رقم واحد في رسالة واحدة.
+// الأرقام تُقرأ هنا ولا تُقبل من الصفحة: students.phone (هاتف ولي الأمر)، والإخوة على رقم واحد في رسالة واحدة.
+// وللعاملين staff_details.whatsapp ثم staff.phone، ورسالة لكل عامل.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 const CENTER = 'مركز فرسان الغد التعليمي';
@@ -80,6 +82,26 @@ async function build(list: Student[], text: string, per: string): Promise<{ msgs
   return { msgs, noPhone };
 }
 
+// بعض العاملين كتب رقمه المصري 0010… (بلا 20). والقاعدة نفسها في js/messages.js
+const staffPhone = (p: string) => intl(p).replace(/^\+(1[0125]\d{8})$/, '+20$1');
+
+/** رسالة لكل عامل نشط. بمفتاح الخدمة: من يرسل قد لا يملك staff.private الذي يقرأ رقم الواتساب */
+async function staffMessages(ctx: Ctx, ids: string[], text: string): Promise<{ msgs: Msg[]; noPhone: Msg[] }> {
+  const staff: { id: string; name: string; phone: string | null }[] = [], wa = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200);
+    staff.push(...must(await ctx.admin.from('staff').select('id,name,phone').eq('status', 'نشط').in('id', part)) as typeof staff);
+    for (const r of must(await ctx.admin.from('staff_details').select('staff_id,whatsapp').in('staff_id', part)) as { staff_id: string; whatsapp: string | null }[]) wa.set(r.staff_id, r.whatsapp ?? '');
+  }
+  const msgs: Msg[] = [], noPhone: Msg[] = [];
+  for (const p of staff.sort((a, b) => a.name.localeCompare(b.name, 'ar'))) {
+    const phone = staffPhone(wa.get(p.id) ?? '') || staffPhone(p.phone ?? '');
+    const body = fill(text, { 'الاسم': p.name, 'الاسم_الأول': p.name.trim().split(/\s+/)[0], 'التاريخ': dmy(cairoToday()), 'المركز': CENTER });
+    (phone ? msgs : noPhone).push({ externalId: p.id, phone: phone || (p.phone ?? ''), text: body, studentIds: [], names: p.name });
+  }
+  return { msgs, noPhone };
+}
+
 /** يضيف الرسائل إلى قائمة SendWhats ويحفظها في الأرشيف. إعادة الطلب نفسه آمنة: لا تتكرر رسالة داخل الدفعة */
 async function sendBatch(ctx: Ctx, batchId: string, kind: string, title: string, msgs: Msg[], noPhone: Msg[]) {
   let queued = 0, alreadySent = 0, error = '', done = 0;
@@ -104,7 +126,7 @@ async function sendBatch(ctx: Ctx, batchId: string, kind: string, title: string,
   }
   const row = (m: Msg, status: string, err: string | null) => ({ batch_id: batchId, external_id: m.externalId, kind, title, student_ids: m.studentIds, names: m.names, phone: m.phone, body: m.text, status, error: err, created_by: ctx.who });
   const rows = msgs.slice(0, done).map((m) => (rejected.has(m.externalId) ? row(m, 'rejected', rejected.get(m.externalId)!) : row(m, 'queued', null)))
-    .concat(error ? [] : noPhone.map((m) => row(m, 'nophone', m.phone ? 'رقم غير صالح' : 'لا رقم لولي الأمر')));
+    .concat(error ? [] : noPhone.map((m) => row(m, 'nophone', m.phone ? 'رقم غير صالح' : m.studentIds.length ? 'لا رقم لولي الأمر' : 'لا رقم للعامل')));
   for (const r of rows.filter((r) => r.status === 'queued' && old.has(r.external_id))) {
     const { error: e } = await ctx.admin.from('wa_messages').update({ ...r, created_at: new Date().toISOString() }).eq('batch_id', batchId).eq('external_id', r.external_id);
     if (e && !error) error = 'أُرسلت الرسائل لكن تعذّر حفظها في الأرشيف، فلا تُعد الإرسال: ' + e.message;
@@ -212,6 +234,13 @@ Deno.serve(async (req) => {
       const batchId = String(b.batch_id ?? ''), text = String(b.text ?? '').trim();
       if (!/^[\w-]{6,100}$/.test(batchId) || !text || text.length > 3500 || !only.length || only.length > 3000) return json({ error: 'طلب غير صالح' }, 400);
       const { msgs, noPhone } = await build(await students(ctx, only), text, b.per === 'student' ? 'student' : 'family');
+      r = await sendBatch(ctx, 'fg-' + batchId, String(b.kind ?? 'custom').slice(0, 40), String(b.title ?? '').slice(0, 120), msgs, noPhone);
+    } else if (b.action === 'send-staff') {
+      const { data: sees, error: seesErr } = await user.rpc('has_perm', { p: 'staff.view' });
+      if (seesErr || sees !== true) return json({ error: 'لا تملك صلاحية الاطلاع على العاملين' }, 403);
+      const batchId = String(b.batch_id ?? ''), text = String(b.text ?? '').trim(), ids = strings(b.staff_ids);
+      if (!/^[\w-]{6,100}$/.test(batchId) || !text || text.length > 3500 || !ids.length || ids.length > 3000) return json({ error: 'طلب غير صالح' }, 400);
+      const { msgs, noPhone } = await staffMessages(ctx, ids, text);
       r = await sendBatch(ctx, 'fg-' + batchId, String(b.kind ?? 'custom').slice(0, 40), String(b.title ?? '').slice(0, 120), msgs, noPhone);
     } else return json({ error: 'إجراء غير معروف' }, 400);
     return json(r, r.error ? 502 : 200);

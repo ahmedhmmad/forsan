@@ -18,7 +18,7 @@
       ['affairs.leaves', 'إضافة الإجازات والفصل المؤقت وتعديلها وحذفها', 'students.view affairs.view'],
       ['affairs.permits', 'إضافة أذونات التأخير والمغادرة وتعديلها وحذفها', 'students.view affairs.view'],
       ['affairs.discipline', 'إضافة المخالفات والإنذارات وتعديلها وحذفها', 'students.view affairs.view'],
-      ['affairs.messages', 'رسائل واتساب لأولياء الأمور (إرسال وأرشيف وقوالب)', 'students.view affairs.view'],
+      ['affairs.messages', 'رسائل واتساب لأولياء الأمور والعاملين (إرسال وأرشيف وقوالب)', 'students.view affairs.view'],
     ]],
     ['العاملون', [
       ['staff.view', 'الاطلاع على قائمة العاملين وهواتفهم', ''],
