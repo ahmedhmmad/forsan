@@ -90,7 +90,7 @@ begin
     select jsonb_agg(jsonb_build_object('id', f.id, 'label', f.label, 'phone', f.phone,
       'approved_at', case when parents_private.approved(f.id) then a.approved_at end,
       'student_ids', coalesce((select jsonb_agg(m.student_id order by m.student_id) from public.parent_family_students m where m.family_id = f.id), '[]'),
-      'link_at', l.created_at, 'last_used', l.last_used) order by f.label, f.id)
+      'link_at', l.created_at, 'last_used', l.last_used, 'link_off', coalesce(a.link_off, false)) order by f.label, f.id)
     from public.parent_families f
     left join parents_private.approvals a on a.family_id = f.id
     left join parents_private.links l on l.family_id = f.id), '[]'));
@@ -266,5 +266,82 @@ begin
 end $$;
 revoke all on function public.grades_publish(text, text[], boolean) from public, anon;
 grant execute on function public.grades_publish(text, text[], boolean) to authenticated;
+
+-- ---------- ولي الأمر (بلا تسجيل دخول) ----------
+-- ما يصله: أسماء الأبناء النشطين وشعبهم وغيابهم ودرجات الفصول المنشورة. بلا هاتف ولا رقم هوية ولا ملف.
+create or replace function parents_private.view(p_family uuid) returns jsonb language sql stable set search_path = '' as $$
+  with y as (select parents_private.school_year() as year)
+  select jsonb_build_object('year', y.year, 'children', coalesce((
+    select jsonb_agg(jsonb_build_object('name', s.name, 'section', coalesce(c.name, ''),
+      'absent', (select count(*) from public.attendance_view a
+        where a.student_id = s.id and a.status = 'absent' and a.day >= make_date(left(y.year, 4)::int, 8, 1)),
+      'terms', coalesce((
+        select jsonb_agg(jsonb_build_object('term', p.term,
+          'items', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name, 'max', i.max_score, 'sort', i.sort) order by i.sort, i.created_at, i.name)
+            from public.grade_items i where i.term = p.term), '[]'),
+          -- مواد شعبته الحالية، وما رُصد له هو (المنقول تبقى مادته)
+          'subjects', coalesce((
+            select jsonb_agg(jsonb_build_object('subject', j.subject, 'scores', coalesce((
+              select jsonb_object_agg(g.item_id, g.score) from public.grades g join public.grade_items i on i.id = g.item_id
+              where g.student_id = s.id and g.subject = j.subject and i.term = p.term), '{}')) order by j.subject)
+            from (select distinct g.subject from public.grades g
+              join public.grade_items i on i.id = g.item_id and i.term = p.term
+              join public.students m on m.id = g.student_id
+              where m.id = s.id or (m.section_id = s.section_id and m.status = 'نشط')) j), '[]'))
+          order by p.term = 'الفصل الدراسي الثاني')
+        from parents_private.publications p where p.year = y.year and p.section_id = s.section_id), '[]')) order by s.name, s.id)
+    from public.parent_family_students f
+    join public.students s on s.id = f.student_id and s.status = 'نشط'
+    left join public.sections c on c.id = s.section_id
+    where f.family_id = p_family), '[]'))
+  from y
+$$;
+revoke all on function parents_private.view(uuid) from public, anon, authenticated;
+
+-- الخطأ قيمة لا استثناء: الاستثناء يتراجع عن تسجيل المحاولة الفاشلة
+create or replace function public.parents_view_link(p_token text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare f uuid;
+begin
+  -- صف الرابط قد يبقى بعد بطلان الاعتماد (استعادة نسخة)، فيُفحص الاعتماد هنا
+  update parents_private.links l set last_used = now()
+  where l.token = p_token and parents_private.approved(l.family_id) returning l.family_id into f;
+  if f is null then
+    return jsonb_build_object('error', 'هذا الرابط غير صالح أو أُلغي. اطلب رابطًا جديدًا من إدارة المركز.');
+  end if;
+  return parents_private.view(f);
+end $$;
+revoke all on function public.parents_view_link(text) from public, anon;
+grant execute on function public.parents_view_link(text) to anon, authenticated;
+
+-- القفل: 5 محاولات فاشلة لرقم ولي الأمر خلال ساعة، أو 200 إجمالًا
+create or replace function public.parents_view_id(p_guardian text, p_child text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare f uuid; since timestamptz := now() - interval '1 hour';
+  bad constant jsonb := jsonb_build_object('error', 'الرقمان غير مطابقين، أو لم تُعتمد أسرتكم بعد. راجعوا إدارة المركز.');
+begin
+  -- المشوَّه لا يطابق أحدًا ولا يُسجَّل
+  if p_guardian is null or p_child is null or p_guardian !~ '^[0-9]{9}$' or p_child !~ '^[0-9]{9}$' then return bad; end if;
+  -- محاولات الرقم الواحد بالدور، فلا يتجاوز التخمين المتوازي حده. الحد الإجمالي بلا قفل:
+  -- لا يتجاوزه إلا بعدد الاتصالات المتزامنة، وقفلٌ عام يجعل سيل المحاولات يعطل دخول الجميع.
+  perform pg_advisory_xact_lock(hashtextextended('parents_view_id:' || p_guardian, 0));
+  if (select count(*) from parents_private.attempts a where a.guardian_id = p_guardian and a.at > since) >= 5
+    or (select count(*) from parents_private.attempts a where a.at > since) >= 200 then
+    return jsonb_build_object('error', 'محاولات كثيرة. حاولوا بعد ساعة.');
+  end if;
+  select m.family_id into f from public.students s
+  join public.student_details d on d.student_id = s.id
+  join public.parent_family_students m on m.student_id = s.id
+  where d.national_id = p_child and d.guardian_id = p_guardian and s.status = 'نشط' and parents_private.approved(m.family_id)
+  order by m.family_id limit 1;
+  if f is null then
+    delete from parents_private.attempts a where a.at <= since;
+    insert into parents_private.attempts (guardian_id) values (p_guardian);
+    return bad;
+  end if;
+  return parents_private.view(f);
+end $$;
+revoke all on function public.parents_view_id(text, text) from public, anon;
+grant execute on function public.parents_view_id(text, text) to anon, authenticated;
 
 commit;

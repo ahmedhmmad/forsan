@@ -316,3 +316,195 @@ test('استعادة هاتف قديم تُبطل الاعتماد حتى يعت
   assert.deepEqual(await h.root('select * from public.parents_send_list($1)', [[f]]), []);
   await assert.rejects(h.val('select public.parents_link($1)', [f]), /اعتمد/);
 });
+
+// ---------- دوال ولي الأمر ----------
+const BAD_LINK = { error: 'هذا الرابط غير صالح أو أُلغي. اطلب رابطًا جديدًا من إدارة المركز.' };
+const BAD_ID = { error: 'الرقمان غير مطابقين، أو لم تُعتمد أسرتكم بعد. راجعوا إدارة المركز.' };
+const LOCKED = { error: 'محاولات كثيرة. حاولوا بعد ساعة.' };
+const [I1, I2, I3] = ['1', '2', '3'].map((n) => '10000000-0000-0000-0000-00000000000' + n);
+const G = '900000001'; // رقم ولي أمر p1 و p2 و p3
+const [C1, C2, C3] = ['800000001', '800000002', '800000003'];
+
+// أسرة أ (p1 و p2) وأسرة ب (p3) برقم ولي أمر واحد، وبنود ودرجات وغياب
+async function guarded() {
+  const h = await seeded();
+  await h.db.exec(`
+    insert into public.student_details (student_id, national_id, guardian_id) values
+      ('p1', '${C1}', '${G}'), ('p2', '${C2}', '${G}'), ('p3', '${C3}', '${G}'), ('px', '800000009', '${G}');
+    insert into public.grade_items (id, term, name, max_score, sort) values
+      ('${I2}', '${T1}', 'نصف الفصل', 30, 2), ('${I1}', '${T1}', 'أكتوبر', 10, 1), ('${I3}', '${T2}', 'مارس', 10, 1);
+    insert into public.grades (item_id, student_id, subject, score) values
+      ('${I1}', 'p1', 'الرياضيات', 9), ('${I1}', 'p2', 'العلوم العامة', 7), ('${I1}', 'p3', 'التاريخ', 5), ('${I3}', 'p1', 'الرياضيات', 8);
+    with d as (select parents_private.school_year() as y), s as (select make_date(split_part(y, '/', 1)::int, 8, 1) as start from d)
+    insert into public.attendance (student_id, day, section_id, status)
+    select 'p1', s.start + x.n, 's1', x.status from s, (values (-1, 'absent'), (0, 'absent'), (1, 'absent'), (2, 'present'), (3, 'excused'), (4, 'absent')) x (n, status);
+    insert into public.student_leaves (student_id, from_day, to_day)
+    select 'p1', day, day from public.attendance order by day desc limit 1;`);
+  h.a = await h.save(null, ['p1', 'p2'], 'أ', '0101234567');
+  h.b = await h.save(null, ['p3'], 'ب', '0107654321');
+  h.token = await h.val('select public.parents_link($1)', [h.a]);
+  const anon = (q, params) => h.as(null, (db) => db.query(q, params)).then((r) => r.rows[0].v);
+  h.link = (t) => anon('select public.parents_view_link($1) as v', [t]);
+  h.login = (g, c) => anon('select public.parents_view_id($1, $2) as v', [g, c]);
+  h.publish = (term, sections, on = true) => h.root('select public.grades_publish($1, $2, $3)', [term, sections, on]);
+  h.year = (await h.db.query('select parents_private.school_year() as y')).rows[0].y;
+  h.attempts = async () => (await h.db.query('select count(*)::int c from parents_private.attempts')).rows[0].c;
+  return h;
+}
+const names = (v) => v.children.map((c) => c.name);
+
+test('رابط صحيح يعيد أبناء الأسرة فقط، ولا يخرج هاتف ولا رقم هوية', async () => {
+  const h = await guarded();
+  await h.publish(T1, ['s1', 's2']);
+  const v = await h.link(h.token);
+  const items = [{ id: I1, name: 'أكتوبر', max: 10, sort: 1 }, { id: I2, name: 'نصف الفصل', max: 30, sort: 2 }];
+  assert.deepEqual(v, {
+    year: h.year,
+    children: [
+      // الغياب منذ 1 أغسطس: يومان، لا ما قبله ولا المستأذن ولا يوم الإجازة
+      { name: 'أحمد التجريبي', section: 'الأول', absent: 2, terms: [{ term: T1, items, subjects: [
+        { subject: 'الرياضيات', scores: { [I1]: 9 } }, { subject: 'العلوم العامة', scores: {} }] }] },
+      { name: 'بسمة التجريبية', section: 'الأول', absent: 0, terms: [{ term: T1, items, subjects: [
+        { subject: 'الرياضيات', scores: {} }, { subject: 'العلوم العامة', scores: { [I1]: 7 } }] }] },
+    ],
+  });
+  for (const secret of ['0101234567', G, C1, C2, '"p1"', '"p2"']) assert.ok(!JSON.stringify(v).includes(secret), secret);
+  assert.deepEqual(await h.login(G, C1), v);
+  assert.ok((await h.val('select public.parents_admin()')).families.find((f) => f.id === h.a).last_used);
+});
+
+test('رمز خاطئ أو ملغى أو أسرة فقدت اعتمادها ← error', async () => {
+  const h = await guarded();
+  for (const t of [null, '', 'x', '0'.repeat(64)]) assert.deepEqual(await h.link(t), BAD_LINK, String(t));
+  const next = await h.val('select public.parents_link_new($1)', [h.a]);
+  assert.deepEqual(await h.link(h.token), BAD_LINK);
+  assert.deepEqual(names(await h.link(next)), ['أحمد التجريبي', 'بسمة التجريبية']);
+  // صف الرابط باقٍ بعد بطلان الاعتماد (كما بعد استعادة نسخة)
+  await h.db.exec(`update public.parent_families set phone = '0999'`);
+  assert.equal((await h.db.query('select count(*)::int c from parents_private.links')).rows[0].c, 1);
+  assert.deepEqual(await h.link(next), BAD_LINK);
+  await h.save(h.a, ['p1', 'p2'], 'أ');
+  await h.root('select public.parents_link_off($1)', [h.a]);
+  assert.deepEqual(await h.link(next), BAD_LINK);
+  // إلغاء الرابط لا يلغي الدخول بالهوية
+  assert.deepEqual(names(await h.login(G, C1)), ['أحمد التجريبي', 'بسمة التجريبية']);
+});
+
+test('فصل غير منشور لا يظهر، وإلغاء النشر يخفيه، ونشر عام سابق لا يظهر', async () => {
+  const h = await guarded();
+  const terms = async () => (await h.link(h.token)).children[0].terms.map((t) => t.term);
+  assert.deepEqual(await terms(), []);
+  await h.db.exec(`insert into parents_private.publications (year, term, section_id) values ('2000/2001', '${T1}', 's1')`);
+  assert.deepEqual(await terms(), []);
+  await h.publish(T1, ['s2']);
+  assert.deepEqual(await terms(), []);
+  await h.publish(T2, ['s1']);
+  assert.deepEqual(await terms(), [T2]);
+  await h.publish(T1, ['s1']);
+  assert.deepEqual(await terms(), [T1, T2]);
+  await h.publish(T1, ['s1'], false);
+  assert.deepEqual(await terms(), [T2]);
+});
+
+test('طالب منقول تظهر مادته', async () => {
+  const h = await guarded();
+  await h.publish(T1, ['s2']);
+  await h.db.exec(`update public.students set section_id = 's2' where id = 'p1'`);
+  const [c] = (await h.link(h.token)).children;
+  assert.equal(c.section, 'الثاني');
+  assert.deepEqual(c.terms[0].subjects, [{ subject: 'التاريخ', scores: {} }, { subject: 'الرياضيات', scores: { [I1]: 9 } }]);
+});
+
+test('رقم ولي أمر مشترك بين أسرتين: يرى أبناء أسرة الابن المُدخَل فقط', async () => {
+  const h = await guarded();
+  assert.deepEqual(names(await h.login(G, C2)), ['أحمد التجريبي', 'بسمة التجريبية']);
+  assert.deepEqual(names(await h.login(G, C3)), ['جنى التجريبية']);
+});
+
+test('ابن حُذف من الأسرة أو أسرة غير معتمدة أو طالب موقوف ← error', async () => {
+  const h = await guarded();
+  assert.deepEqual(await h.login(G, '800000009'), BAD_ID); // موقوف وليس في أسرة
+  assert.deepEqual(await h.login('900000002', C1), BAD_ID);
+  await h.save(h.a, ['p1'], 'أ', '0101234567');
+  assert.deepEqual(await h.login(G, C2), BAD_ID);
+  await h.db.exec(`update public.students set status = 'موقوف' where id = 'p1'`);
+  assert.deepEqual(await h.login(G, C1), BAD_ID);
+  assert.deepEqual((await h.link(h.token)).children, []);
+  await h.root('select public.parents_unapprove($1)', [h.b]);
+  assert.deepEqual(await h.login(G, C3), BAD_ID);
+});
+
+test('الأرقام الفارغة أو المشوهة ← error بلا استثناء ولا تُحسب محاولة', async () => {
+  const h = await guarded();
+  // رقم فارغ مخزَّن لا يطابق رقمًا فارغًا مُدخَلًا
+  await h.db.exec(`update public.student_details set national_id = '', guardian_id = '' where student_id = 'p1'`);
+  for (const [g, c] of [[null, null], [G, null], [null, C2], ['', ''], [G, '123'], ['90000000x', C2], [G + ' ', C2], ['9'.repeat(5000), C2]]) {
+    assert.deepEqual(await h.login(g, c), BAD_ID);
+  }
+  assert.equal(await h.attempts(), 0);
+});
+
+test('المحاولة السادسة تُقفل ولو صحيحة، وتفتح بعد ساعة', async () => {
+  const h = await guarded();
+  for (let i = 0; i < 4; i++) assert.deepEqual(await h.login(G, '700000000'), BAD_ID);
+  assert.ok((await h.login(G, C1)).children); // النجاح لا يُحسب
+  assert.deepEqual(await h.login(G, '700000000'), BAD_ID);
+  assert.equal(await h.attempts(), 5);
+  assert.deepEqual(await h.login(G, C1), LOCKED);
+  assert.deepEqual(await h.login(G, '700000000'), LOCKED);
+  assert.equal(await h.attempts(), 5); // المقفل لا يمدد القفل
+  assert.deepEqual(await h.login('900000002', C1), BAD_ID); // رقم آخر غير مقفل
+  assert.ok((await h.link(h.token)).children); // والرابط لا يتأثر
+  await h.db.exec(`update parents_private.attempts set at = at - interval '61 minutes'`);
+  assert.ok((await h.login(G, C1)).children);
+  // المحاولات القديمة تُحذف عند أول فشل بعدها
+  await h.login(G, '700000000');
+  assert.equal(await h.attempts(), 1);
+});
+
+test('200 محاولة فاشلة في الساعة تقفل الدخول بالهوية للجميع', async () => {
+  const h = await guarded();
+  await h.db.exec(`insert into parents_private.attempts (guardian_id) select (100000000 + n)::text from generate_series(1, 199) n`);
+  assert.ok((await h.login(G, C1)).children);
+  assert.deepEqual(await h.login('900000002', C1), BAD_ID);
+  assert.deepEqual(await h.login(G, C1), LOCKED);
+  assert.ok((await h.link(h.token)).children);
+  await h.db.exec(`update parents_private.attempts set at = at - interval '61 minutes'`);
+  assert.ok((await h.login(G, C1)).children);
+});
+
+test('الدخول بالهوية يأخذ قفلًا على رقم ولي الأمر قبل العدّ', async () => {
+  const h = await guarded();
+  const locks = async () => (await h.db.query("select count(*)::int c from pg_locks where locktype = 'advisory'")).rows[0].c;
+  await h.db.exec('begin');
+  assert.equal(await locks(), 0);
+  await h.db.query('select public.parents_view_id($1, $2)', [G, C1]);
+  assert.equal(await locks(), 1);
+  await h.db.query('select public.parents_view_id($1, $2)', [G, C1]);
+  assert.equal(await locks(), 1);
+  await h.db.query('select public.parents_view_id($1, $2)', ['900000002', C1]);
+  assert.equal(await locks(), 2);
+  await h.db.exec('rollback');
+});
+
+test('دالتا ولي الأمر لـ anon و authenticated، والباني مغلق', async () => {
+  const h = await guarded();
+  for (const uid of [TEACHER, PENDING, ROOT]) {
+    const r = await h.as(uid, (db) => db.query('select public.parents_view_link($1) as v', [h.token]));
+    assert.equal(r.rows[0].v.children.length, 2);
+  }
+  for (const uid of [ROOT, null]) await assert.rejects(h.as(uid, (db) => db.query(`select parents_private.view('${h.a}')`)), /permission denied/);
+});
+
+test('parents_admin يعرض link_off', async () => {
+  const h = await seeded();
+  const f = await h.save(null, ['p1']);
+  const off = async () => (await h.val('select public.parents_admin()')).families[0].link_off;
+  assert.equal(await off(), false);
+  await h.root('select public.parents_link_off($1)', [f]);
+  assert.equal(await off(), true);
+  await h.root('select public.parents_link($1)', [f]);
+  assert.equal(await off(), false);
+  await h.root('select public.parents_unapprove($1)', [f]);
+  assert.equal(await off(), false);
+});
