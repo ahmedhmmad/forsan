@@ -47,7 +47,9 @@ language sql immutable set search_path = '' as $$
     (26, 'staff.att_view', '{staff.view}'),
     (27, 'staff.attendance', '{staff.view,staff.att_view}'),
     (28, 'leave.own', '{}'),
-    (29, 'leave.approve', '{staff.view}')
+    (29, 'leave.approve', '{staff.view}'),
+    (30, 'forms.view', '{students.view}'),
+    (31, 'forms.issue', '{students.view,forms.view}')
 $$;
 revoke all on function public.perm_catalog() from public, anon, authenticated;
 
@@ -64,9 +66,9 @@ create table if not exists public.user_groups (
   updated_at timestamptz not null default now()
 );
 insert into public.user_groups (key, name, builtin, sort, perms) values
-  ('manager', 'مدير', true, 1, '{students.view,students.file,affairs.view,staff.view,staff.private,grades.view,reports.view,supervision.view,supervision.approve,staff.att_view,leave.approve}'),
+  ('manager', 'مدير', true, 1, '{students.view,students.file,affairs.view,staff.view,staff.private,grades.view,reports.view,supervision.view,supervision.approve,staff.att_view,leave.approve,forms.view,forms.issue}'),
   ('supervisor', 'مشرف تربوي', true, 2, '{students.view,affairs.view,staff.view,supervision.view,supervision.write}'),
-  ('registrar', 'سكرتارية', true, 3, '{students.view,affairs.view,affairs.attendance,affairs.leaves,affairs.permits,affairs.discipline,affairs.messages,staff.view,staff.att_view,staff.attendance}'),
+  ('registrar', 'سكرتارية', true, 3, '{students.view,affairs.view,affairs.attendance,affairs.leaves,affairs.permits,affairs.discipline,affairs.messages,staff.view,staff.att_view,staff.attendance,forms.view,forms.issue}'),
   ('teacher', 'معلم', true, 4, '{grades.own,supervision.own,leave.own}')
 on conflict (key) do nothing;
 
@@ -690,5 +692,16 @@ begin
 end $$;
 revoke all on function public.leave_cancel(uuid) from public, anon;
 grant execute on function public.leave_cancel(uuid) to authenticated;
+
+-- ---------- النماذج (الجدول في 24_forms.sql؛ بعد تشغيله يُعاد تشغيل هذا الملف) ----------
+do $$ begin
+  if to_regclass('public.form_records') is not null then
+    drop policy if exists form_records_read on public.form_records;
+    create policy form_records_read on public.form_records for select to authenticated using ((select public.has_perm('forms.view')));
+    drop policy if exists form_records_write on public.form_records;
+    create policy form_records_write on public.form_records for all to authenticated
+      using ((select public.has_perm('forms.issue'))) with check ((select public.has_perm('forms.issue')));
+  end if;
+end $$;
 
 commit;

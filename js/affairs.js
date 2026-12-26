@@ -33,9 +33,10 @@
   // البيانات تظهر فورًا ولا تنتظر السجل، فتبقى متاحة إن تعذّر تحميله
   function studentPage(box, q) {
     var s = F.S.data.students.find(function (x) { return x.id === q.id; });
-    box.innerHTML = '<p class="no-print"><a href="#/students">→ العودة إلى قائمة الطلاب</a></p>' + (s ? '<div class="card" data-card></div><div data-rec></div>' : '<div class="card empty">الطالب غير موجود.</div>');
+    box.innerHTML = '<p class="no-print"><a href="#/students">→ العودة إلى قائمة الطلاب</a></p>' + (s ? '<div class="card" data-card></div><div data-forms></div><div data-rec></div>' : '<div class="card empty">الطالب غير موجود.</div>');
     if (!s) return;
     F.STU.card(box.querySelector('[data-card]'), s);
+    if (!F.S.local && F.can('forms') && F.FORMS) F.FORMS.studentCard(box.querySelector('[data-forms]'), s);
     var rec = box.querySelector('[data-rec]'); if (!hasRecords()) return;
     rec.innerHTML = '<div class="loading">جارٍ تحميل سجل الحضور…</div>';
     records(rec, s).catch(function (e) { rec.innerHTML = '<div class="card empty">' + esc(U.message(e)) + '</div>'; });

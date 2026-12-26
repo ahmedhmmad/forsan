@@ -880,3 +880,33 @@ dialog.im-dlg { width: min(1180px, 97vw); }
 .hr-link { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .hr-link input { flex: 1 1 260px; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
 .af table.t select[data-assign] { width: 100%; min-width: 170px; max-width: 260px; height: 38px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+
+/* ---------- النماذج: المطبوعات (js/forms-print.js) ---------- */
+#print-report.fm-sheet { font-size: 14px; line-height: 1.9; color: #000; }
+#print-report.fm-sheet p { margin: 6px 0; }
+/* كمقاسات @media print، ليصح القياس على الشاشة قبل الطباعة */
+#print-report.fm-sheet .pr-title { text-align: center; font-size: 22px; margin: 10px 0 2px; }
+#print-report.fm-sheet .pr-meta { text-align: center; font-size: 12px; margin: 0 0 10px; }
+#print-report.fm-sheet h3 { text-align: center; margin: 4px 0 6px; font-size: 17px; }
+#print-report.fm-sheet h4 { margin: 8px 0 2px; font-size: 14.5px; }
+.fm-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 18px; margin: 6px 0; }
+.fm-signs { text-align: center; margin-top: 22px !important; line-height: 2.4; }
+.fm-end { width: max-content; margin-inline-start: auto; text-align: center; }
+.fm-v { font-weight: 700; }
+.fm-dots { color: #555; overflow-wrap: anywhere; }
+.fm-blank { white-space: pre; }
+.fm-box { border: 1px solid #999; border-radius: 6px; padding: 2px 10px; white-space: pre-line; overflow-wrap: anywhere; }
+.fm-t { width: 100%; border-collapse: collapse; }
+.fm-t th, .fm-t td { border: 1px solid #999; padding: 3px 8px; text-align: start; vertical-align: top; }
+.fm-t td + td { width: 16%; text-align: center; }
+.fm-items td:first-child { width: 30%; font-weight: 700; }
+.fm-items td + td { width: 70%; text-align: start; }
+/* نسختان في صفحة: كل نسخة في نصفها، وخط القص بينهما */
+.fm-copy { height: 136mm; overflow: hidden; box-sizing: border-box; padding: 8mm 12mm 0; }
+.fm-head { display: flex; align-items: center; justify-content: center; gap: 10px; border-bottom: 2px solid #0b5f9b; padding-bottom: 4px; }
+.fm-head img { width: 34px; height: 34px; }
+.fm-cut { height: 8mm; line-height: 8mm; text-align: center; white-space: nowrap; overflow: hidden; color: #666; }
+#print-report.fm-suspend_week { font-size: 12.5px; line-height: 1.65; }
+#print-report.fm-suspend_week p { margin: 3px 0; }
+#print-report.fm-dismissal { font-size: 13px; line-height: 1.75; }
+#print-report.fm-sheet.measure { display: block; position: absolute; visibility: hidden; top: 0; left: 0; width: 210mm; }

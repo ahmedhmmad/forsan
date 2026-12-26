@@ -5,6 +5,7 @@ window.FG = (function () {
   var NAV = [
     ['home', 'الرئيسية', '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'],
     ['students', 'الطلاب', '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v6"/>'],
+    ['forms', 'النماذج', '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>'],
     ['staff', 'العاملون', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.8 0 4.6 1.8 4.6 4.5"/>'],
     ['grades', 'الدرجات', '<path d="M5 3h11l4 4v14H5z"/><path d="M15 3v5h5"/><path d="M8.5 13l2 2 4-4.5"/><path d="M8.5 18h7"/>'],
     ['reports', 'التقارير', '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12.5 16V8M17 16v-6"/>'],
@@ -19,13 +20,13 @@ window.FG = (function () {
   // الصلاحية التي تفتح كل شاشة (تكفي واحدة، و[] لكل حساب مفعّل). هذا للعرض فقط؛ الحماية الفعلية في supabase/17_permissions.sql
   // الدور مفتاح مجموعة: أساسية أو أنشأها المدير العام. قائمة الصلاحيات وأسماؤها في js/permissions.js
   var ACCESS = {
-    home: [], homeroom: [], students: ['students.view'], affairs: ['affairs.view'], staff: ['staff.view'], grades: ['grades.view', 'grades.own'], reports: ['reports.view'],
+    home: [], homeroom: [], students: ['students.view'], forms: ['forms.view'], affairs: ['affairs.view'], staff: ['staff.view'], grades: ['grades.view', 'grades.own'], reports: ['reports.view'],
     supervision: ['supervision.view'], myeval: ['supervision.own'], myleave: ['leave.own'], users: ['superadmin'], settings: ['superadmin'],   // affairs ليست شاشة: هي تبويبات الحضور وما بعده في «الطلاب». 'superadmin' ليست صلاحية تُمنح: للمدير العام وحده
   };
   var ICONS = {
-    students: NAV[1][2], affairs: '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>', staff: NAV[2][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+    students: NAV[1][2], affairs: '<path d="M5 5h14v15H5z"/><path d="M8.5 3v4M15.5 3v4M5 10h14"/><path d="M9 15l2 2 4-4"/>', staff: NAV[3][2], sections: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
     teacher: '<path d="M3 4h18v12H3z"/><path d="M8 20h8M12 16v4"/><circle cx="9" cy="9" r="1.6"/><path d="M13 8.5h5M13 12h4"/>',
-    grades: NAV[3][2], visits: NAV[5][2],
+    grades: NAV[4][2], visits: NAV[6][2],
   };
   // access: صلاحيات المستخدم في كل دور له { الدور: [مفاتيح] }. legacy: لم يُشغَّل الملف 17 بعد، فالصلاحيات هي الافتراضية
   var S = { data: null, pages: {}, current: null, sb: null, user: null, role: null, roles: [], access: {}, groups: [], legacy: false, profile: null, assign: [], local: false };
@@ -36,7 +37,7 @@ window.FG = (function () {
   }
   // «حضور شعبتي» تفتح لكل حساب، وتظهر في القائمة لمربي شعبة فقط (js/homeroom.js)
   // «إجازاتي» لمن حسابه مربوط بسجل عامل
-  function shown(page) { if (page === 'myleave') return !!(S.profile && S.profile.staff_id); return page !== 'homeroom' || !!(S.data && S.profile && S.profile.staff_id && S.data.sections.some(function (x) { return x.homeroomStaffId === S.profile.staff_id; })); }
+  function shown(page) { if (page === 'forms') return !S.local; if (page === 'myleave') return !!(S.profile && S.profile.staff_id); return page !== 'homeroom' || !!(S.data && S.profile && S.profile.staff_id && S.data.sections.some(function (x) { return x.homeroomStaffId === S.profile.staff_id; })); }
   function has(perm) { return S.role === 'superadmin' || (S.access[S.role] || []).indexOf(perm) > -1; }
   function can(page) { return !!S.role && allows(S.role, page); }
   // لمن له أكثر من دور (profiles.extra_roles): يعمل بدور واحد في كل مرة هو S.role، وكل أدواره في S.roles.

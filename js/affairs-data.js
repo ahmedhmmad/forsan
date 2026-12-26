@@ -89,7 +89,8 @@
   U.effective = function (mark, leave) { return mark === 'absent' && leave ? leave.kind : mark; };
 
   // اختيار طالب أو أكثر بالبحث: يرجع { ids(), set(list) }
-  U.picker = function (box, ids, onchange) {
+  // pool: الطلاب القابلون للاختيار (مبدئيًا النشطون)
+  U.picker = function (box, ids, onchange, pool) {
     var sel = (ids || []).slice();
     box.innerHTML = '<div class="af-pick"><div class="af-chosen"></div><input type="search" autocomplete="off" placeholder="اكتب جزءًا من اسم الطالب ثم اختره" aria-label="بحث عن طالب"><div class="af-found" hidden></div></div>';
     var inp = box.querySelector('input'), found = box.querySelector('.af-found'), chosen = box.querySelector('.af-chosen');
@@ -99,7 +100,7 @@
     }
     function search() {
       var words = F.norm(inp.value).split(' ').filter(Boolean);
-      var list = words.length ? U.active().filter(function (s) { var nm = F.norm(s.name); return sel.indexOf(s.id) < 0 && words.every(function (w) { return nm.indexOf(w) > -1; }); }).sort(byName) : [];
+      var list = words.length ? (pool || U.active)().filter(function (s) { var nm = F.norm(s.name); return sel.indexOf(s.id) < 0 && words.every(function (w) { return nm.indexOf(w) > -1; }); }).sort(byName) : [];
       found.hidden = !words.length;
       found.innerHTML = list.slice(0, 8).map(function (s) { return '<button type="button" data-add="' + esc(s.id) + '"><b>' + esc(s.name) + '</b> <small>' + esc(s.section) + '</small></button>'; }).join('') +
         (list.length > 8 ? '<small>و' + (list.length - 8) + ' آخرون، أكمل كتابة الاسم</small>' : list.length ? '' : '<small>لا يوجد طالب نشط بهذا الاسم</small>');

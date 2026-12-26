@@ -23,7 +23,7 @@
       '<table class="pr-t"><thead><tr class="pr-gap"><th colspan="' + (head.length + 1) + '"></th></tr><tr><th>#</th>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       body.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (c) { return '<td>' + esc(c == null ? '' : c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody><tfoot><tr class="pr-gap"><td colspan="' + (head.length + 1) + '"></td></tr></tfoot></table>');
   };
-  // يطبع html وحده تحت الترويسة والعنوان. o: { cls: صنف CSS، file: اسم الملف المقترح، prepare(div): قبل الطباعة }
+  // يطبع html وحده تحت الترويسة والعنوان. o: { cls: صنف CSS، file: اسم الملف المقترح، prepare(div): قبل الطباعة، bare: بلا ترويسة المركز ولا العنوان (المحتوى يحمل ترويسته) }
   F.printReport = function (title, html, o) {
     o = o || {};
     var old = document.getElementById('print-report'); if (old) old.remove();
@@ -31,7 +31,7 @@
     div.id = 'print-report'; div.className = o.cls || '';
     // الصورتان ثابتتان فتتكرران في كل صفحة؛ وصفّا الرأس والذيل في الجدول يحجزان مكانهما فلا يغطيان المحتوى
     var lh = LH[/(^| )land( |$)/.test(div.className) ? 'wide' : 'tall'];
-    div.innerHTML = '<img class="pr-lh" src="' + lh.head.src + '" alt="' + ALT + '"><img class="pr-lf" src="' + lh.foot.src + '" alt="">' +
+    div.innerHTML = o.bare ? html : '<img class="pr-lh" src="' + lh.head.src + '" alt="' + ALT + '"><img class="pr-lf" src="' + lh.foot.src + '" alt="">' +
       '<table class="pr-page"><thead><tr><td><div class="pr-top"></div></td></tr></thead><tbody><tr><td><h2 class="pr-title">' + esc(title) + '</h2>' + html + '</td></tr></tbody><tfoot><tr><td><div class="pr-bot"></div></td></tr></tfoot></table>';
     document.body.appendChild(div);
     document.body.classList.add('printing-report');

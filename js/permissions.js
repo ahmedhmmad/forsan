@@ -46,15 +46,19 @@
       ['supervision.settings', 'تحديد ما يظهر للمعلم وإخفاء تقييم منشور', 'staff.view supervision.view'],
       ['supervision.own', 'شاشة «تقييمي»: تقييمه المنشور فقط (للمعلم)', ''],
     ]],
+    ['النماذج', [
+      ['forms.view', 'الاطلاع على النماذج الصادرة وطباعتها', 'students.view'],
+      ['forms.issue', 'إصدار النماذج وتعديلها وحذفها', 'students.view forms.view'],
+    ]],
   ];
   var KEYS = [], LABEL = {}, NEEDS = {};
   CATALOG.forEach(function (s) { s[1].forEach(function (p) { KEYS.push(p[0]); LABEL[p[0]] = p[1]; NEEDS[p[0]] = p[2] ? p[2].split(' ') : []; }); });
 
   // صلاحيات المجموعات الأساسية كما يضعها الملف 17 أول مرة. تُستعمل فقط قبل تشغيله، ليعمل الموقع كما كان
   F.PERM_DEFAULTS = {
-    manager: ['students.view', 'students.file', 'affairs.view', 'staff.view', 'staff.private', 'grades.view', 'reports.view', 'supervision.view', 'supervision.approve', 'staff.att_view', 'leave.approve'],
+    manager: ['students.view', 'students.file', 'affairs.view', 'staff.view', 'staff.private', 'grades.view', 'reports.view', 'supervision.view', 'supervision.approve', 'staff.att_view', 'leave.approve', 'forms.view', 'forms.issue'],
     supervisor: ['students.view', 'affairs.view', 'staff.view', 'supervision.view', 'supervision.write'],
-    registrar: ['students.view', 'affairs.view', 'affairs.attendance', 'affairs.leaves', 'affairs.permits', 'affairs.discipline', 'affairs.messages', 'staff.view', 'staff.att_view', 'staff.attendance'],
+    registrar: ['students.view', 'affairs.view', 'affairs.attendance', 'affairs.leaves', 'affairs.permits', 'affairs.discipline', 'affairs.messages', 'staff.view', 'staff.att_view', 'staff.attendance', 'forms.view', 'forms.issue'],
     teacher: ['grades.own', 'supervision.own', 'leave.own'],
   };
   F.PERMS = { catalog: CATALOG, keys: KEYS, needs: NEEDS, label: LABEL };
