@@ -229,6 +229,7 @@ grant execute on function public.parents_send_list(uuid[]) to authenticated;
 
 -- ---------- نشر الدرجات (المدير العام) ----------
 -- لكل فصل وشعبة في العام الحالي. subjects: المواد التي بدأ رصدها. missing: (النشطون × بنود الفصل × subjects) − المرصود.
+drop function if exists public.grades_publish_status();
 create or replace function public.grades_publish_status()
 returns table (year text, term text, section_id text, published boolean, missing int, subjects int)
 language plpgsql stable security definer set search_path = '' as $$
