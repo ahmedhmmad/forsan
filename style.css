@@ -701,6 +701,9 @@ dialog.ed-dlg { width: min(880px, 96vw); max-height: 92vh; }
 .af .card { margin-bottom: 14px; }
 .af-tabs { overflow-x: auto; }
 .af-tabs .tab { text-decoration: none; white-space: nowrap; }
+.au-t td { vertical-align: top; }
+.au-t summary { cursor: pointer; }
+.au-ch { margin: 6px 0 0; padding-inline-start: 18px; min-width: 220px; max-width: 420px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .af .chip { text-decoration: none; }
 .af-say { margin-bottom: 14px; }
 .af h3 .actions { font-weight: 500; }

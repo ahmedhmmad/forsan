@@ -1,17 +1,23 @@
-// شاشة الإعدادات (المدير العام فقط): تنزيل نسخة احتياطية ورفعها عند الحاجة. الدوال والصلاحيات في supabase/14_backup.sql.
+// شاشة الإعدادات (المدير العام فقط): تنزيل نسخة احتياطية ورفعها عند الحاجة (supabase/14_backup.sql)، وتبويب سجل التعديلات (js/audit.js).
 (function () {
   var F = FG, esc = F.esc, LAST = 'fursan-last-backup';
   var LABELS = { sections: 'الشعب', staff: 'العاملون', staff_details: 'تفاصيل العاملين', students: 'الطلاب', student_details: 'ملفات الطلاب',
     profiles: 'المستخدمون', user_groups: 'مجموعات الصلاحيات', teacher_classes: 'تكليفات المعلمين', grade_items: 'بنود الدرجات', grades: 'الدرجات',
     visits: 'الزيارات الإشرافية', visit_statements: 'عبارات الزيارات', teacher_evals: 'تقييم المعلمين', supervision_settings: 'إعدادات الإشراف',
     attendance: 'الحضور والغياب', student_leaves: 'إجازات الطلاب', student_permits: 'أذونات الطلاب', discipline_records: 'المخالفات', wa_templates: 'قوالب الرسائل', wa_messages: 'أرشيف الرسائل',
-    psych_consultations: 'استشارات الدعم النفسي', psych_followups: 'متابعة الدعم النفسي', psych_sessions: 'جلسات الإرشاد الفردي', psych_groups: 'حصص التوجيه الجمعي', form_records: 'النماذج الصادرة', parent_families: 'أسر أولياء الأمور', parent_family_students: 'أبناء الأسر' };
+    psych_consultations: 'استشارات الدعم النفسي', psych_followups: 'متابعة الدعم النفسي', psych_sessions: 'جلسات الإرشاد الفردي', psych_groups: 'حصص التوجيه الجمعي', form_records: 'النماذج الصادرة', parent_families: 'أسر أولياء الأمور', parent_family_students: 'أبناء الأسر',
+    staff_attendance: 'حضور العاملين', leave_requests: 'طلبات إجازة العاملين', 'parents_private.approvals': 'اعتماد الأسر', 'parents_private.publications': 'إظهار الدرجات',
+    'parents_private.links': 'روابط الأسر', 'homeroom_private.links': 'روابط مربي الفصول' };
+  F.TABLE_LABELS = LABELS;
   function two(v) { return ('0' + v).slice(-2); }
   function when(iso) { var d = new Date(iso); return isNaN(d) ? 'غير معروف' : d.toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'long', timeStyle: 'short' }); }
 
-  F.register('settings', function (app) {
-    var head = '<div class="page-head"><div><h2>الإعدادات</h2><p>النسخ الاحتياطي لبيانات الموقع.</p></div></div>';
+  F.register('settings', function (app, q) {
+    var head = '<div class="page-head no-print"><div><h2>الإعدادات</h2><p>النسخ الاحتياطي وسجل التعديلات.</p></div></div>';
     if (F.S.local) { app.innerHTML = head + '<div class="card empty">النسخ الاحتياطي يحتاج الربط بـ Supabase (docs/SETUP.md).</div>'; return; }
+    var log = q.tab === 'log';
+    head += '<div class="tabs af-tabs no-print" role="tablist"><a class="tab" role="tab" href="#/settings" aria-selected="' + !log + '">النسخ الاحتياطي</a><a class="tab" role="tab" href="#/settings?tab=log" aria-selected="' + log + '">سجل التعديلات</a></div>';
+    if (log) { app.innerHTML = head + '<div data-log></div>'; F.AUDIT.open(app.querySelector('[data-log]')); return; }
     var sb = F.S.sb, last = '';
     try { last = localStorage.getItem(LAST) || ''; } catch (e) { /* التخزين المحلي غير متاح */ }
     app.innerHTML = head +

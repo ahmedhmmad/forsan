@@ -238,3 +238,11 @@ test('14 يعمل بلا 26', async () => {
   const [{ r }] = await h.root('select public.backup_restore($1, true) as r', [d]);
   assert.equal(r.applied, true);
 });
+
+test('who: المعلم في التكليفات، والأسرة في اعتمادها', async () => {
+  const h = await seeded();
+  await h.asRootOwner(`insert into public.teacher_classes (user_id, section_id, subject) values ('${TEACHER}', 's1', 'الرياضيات')`);
+  assert.equal((await list(h, { table: 'teacher_classes' })).rows[0].who, 'معلم');
+  await h.root('select public.parents_save(null, $1, $2, $3)', ['أسرة التجربة', '0100', ['p1']]);
+  assert.equal((await list(h, { table: 'parents_private.approvals' })).rows[0].who, 'أسرة التجربة');
+});

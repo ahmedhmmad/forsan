@@ -102,7 +102,11 @@ begin
         (select d.old_data ->> 'name' from audit_private.log d where d.table_name = 'students' and d.action = 'delete' and d.student_id = l.student_id order by d.id desc limit 1),
         (select d.old_data ->> 'name' from audit_private.log d where d.table_name = 'staff' and d.action = 'delete' and d.staff_id = l.staff_id order by d.id desc limit 1),
         coalesce(l.new_data, l.old_data) ->> 'names', coalesce(l.new_data, l.old_data) ->> 'name',
-        coalesce(l.new_data, l.old_data) ->> 'full_name', l.student_id, l.staff_id, ''),
+        coalesce(l.new_data, l.old_data) ->> 'full_name',
+        -- ما لا يحمل اسمًا: صاحب التكليف، أو اسم الأسرة (أو هاتفها)
+        audit_private.name_of((coalesce(l.new_data, l.old_data) ->> 'user_id')::uuid),
+        (select coalesce(nullif(f.label, ''), f.phone) from public.parent_families f where f.id::text = l.row_key ->> 'family_id'),
+        l.student_id, l.staff_id, ''),
       'who_kind', case when l.student_id is not null then 'student' when l.staff_id is not null then 'staff' else '' end,
       'item', g.name) order by l.id desc), '[]'), count(*) into found, n
   from page l
