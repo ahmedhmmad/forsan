@@ -300,3 +300,19 @@ test('الاستعادة بعد إلغاء الاعتماد تُبقي الأس�
   await assert.rejects(h.val('select public.parents_link($1)', [f]), /اعتمد/);
   assert.deepEqual(await h.root('select * from public.parents_send_list($1)', [[f]]), []);
 });
+
+test('استعادة هاتف قديم تُبطل الاعتماد حتى يعتمده المدير', async () => {
+  const h = await seeded();
+  await h.apply('14_backup.sql');
+  const f = await h.save(null, ['p1'], 'أ', '0100');
+  const dump = await h.val('select public.backup_dump()');
+  // تصحيح رقم خاطئ
+  await h.save(f, ['p1'], 'أ', ' 0111 ');
+  await h.root('select public.parents_link($1)', [f]);
+  assert.equal((await h.root('select * from public.parents_send_list($1)', [[f]])).length, 1);
+  await h.val('select public.backup_restore($1, true, 0)', [JSON.stringify(dump)]);
+  const x = (await h.val('select public.parents_admin()')).families[0];
+  assert.deepEqual([x.phone, x.approved_at], ['0100', null]);
+  assert.deepEqual(await h.root('select * from public.parents_send_list($1)', [[f]]), []);
+  await assert.rejects(h.val('select public.parents_link($1)', [f]), /اعتمد/);
+});

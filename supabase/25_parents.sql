@@ -32,6 +32,7 @@ revoke all on schema parents_private from public, anon, authenticated;
 create table if not exists parents_private.approvals (
   family_id uuid primary key references public.parent_families (id) on delete cascade,
   student_ids text[] not null,                -- الأبناء وقت الاعتماد
+  phone text not null,                        -- الهاتف وقت الاعتماد: إليه يُرسل الرابط
   approved_at timestamptz not null default now(),
   approved_by text not null default '',
   link_off boolean not null default false     -- ألغى المدير الرابط: لا يصدره الإرسال من تلقاء نفسه
@@ -72,9 +73,10 @@ create or replace function parents_private.new_token() returns text language sql
 $$;
 revoke all on function parents_private.new_token() from public, anon, authenticated;
 
--- معتمدة: اعتمدها المدير وكل أبنائها الحاليين ممن اعتمدهم (الحذف لا يبطل، والإضافة من غير الحفظ تبطل)
+-- معتمدة: اعتمدها المدير، وهاتفها هو المعتمد، وكل أبنائها الحاليين ممن اعتمدهم (الحذف لا يبطل، والإضافة من غير الحفظ تبطل)
 create or replace function parents_private.approved(p_family uuid) returns boolean language sql stable set search_path = '' as $$
-  select exists (select 1 from parents_private.approvals a where a.family_id = p_family and not exists (
+  select exists (select 1 from parents_private.approvals a join public.parent_families f on f.id = a.family_id
+    where a.family_id = p_family and f.phone is not distinct from a.phone and not exists (
     select 1 from public.parent_family_students m where m.family_id = p_family and m.student_id <> all (a.student_ids)))
 $$;
 revoke all on function parents_private.approved(uuid) from public, anon, authenticated;
@@ -133,8 +135,9 @@ begin
   insert into public.parent_family_students (student_id, family_id)
   select x, f from unnest(ids) x
   where not exists (select 1 from public.parent_family_students m where m.student_id = x and m.family_id = f);
-  insert into parents_private.approvals (family_id, student_ids, approved_by) values (f, ids, coalesce(public.my_display_name(), ''))
-  on conflict (family_id) do update set student_ids = excluded.student_ids, approved_at = now(), approved_by = excluded.approved_by;
+  insert into parents_private.approvals (family_id, student_ids, phone, approved_by)
+  values (f, ids, btrim(coalesce(p_phone, '')), coalesce(public.my_display_name(), ''))
+  on conflict (family_id) do update set student_ids = excluded.student_ids, phone = excluded.phone, approved_at = now(), approved_by = excluded.approved_by;
   return f;
 end $$;
 revoke all on function public.parents_save(uuid, text, text, text[]) from public, anon;
