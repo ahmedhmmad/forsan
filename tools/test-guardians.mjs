@@ -48,21 +48,21 @@ test('suggest: النشطون فقط، والمأخوذون مستثنون', () 
 
 test('sendTargets: المحددة أو كل المعتمدة، وتُتخطى الملغى رابطها ولا تُعد من غير المعتمدة', () => {
   const byId = { a: st('a', 'سلمى'), b: st('b', 'آدم', '', 'موقوف') };
-  const fam = (id, extra) => ({ id, approved_at: 't', link_off: false, phone: '01000000001', student_ids: ['a'], ...extra });
+  const fam = (id, extra) => ({ id, label: 'أ', approved_at: 't', link_off: false, phone: '01000000001', student_ids: ['a'], ...extra });
   const families = [fam('f1'), fam('f2', { link_off: true }), fam('f3', { approved_at: null }), fam('f4', { phone: '12' }), fam('f5', { student_ids: ['b'] })];
   const targets = (selected) => JSON.parse(JSON.stringify(G.sendTargets(families, byId, selected)));
-  assert.deepEqual(targets([]), { ids: ['f1', 'f4'], off: 1, idle: 1, noPhone: 1, zero: 0 });
-  assert.deepEqual(targets(['f1', 'f2', 'f3']), { ids: ['f1'], off: 1, idle: 0, noPhone: 0, zero: 0 });
+  assert.deepEqual(targets([]), { ids: ['f1', 'f4'], off: 1, idle: 1, noPhone: 1, zero: 0, stale: ['أ'] });
+  assert.deepEqual(targets(['f1', 'f2', 'f3']), { ids: ['f1'], off: 1, idle: 0, noPhone: 0, zero: 0, stale: ['أ'] });
   assert.match(G.sendQuestion(targets([])), /إلى أسرتين.*رابطها ملغى: 1/s);
 });
 
 test('idLogin: يلزم ابن نشط له رقم هوية ورقم هوية ولي أمر، كل منهما 9 أرقام', () => {
   const byId = { a: st('a', 'سلمى'), b: st('b', 'آدم', '', 'موقوف') };
-  const full = { national_id: '111111111', guardian_id: '222222222' };
+  const full = { national_id: '111111112', guardian_id: '222222223' };
   assert.equal(G.idLogin(['a'], byId, { a: full }), true);
   assert.equal(G.idLogin(['b'], byId, { b: full }), false);
-  assert.equal(G.idLogin(['a'], byId, { a: { national_id: '111111111' } }), false);
-  assert.equal(G.idLogin(['a'], byId, { a: { national_id: '11', guardian_id: '222222222' } }), false);
+  assert.equal(G.idLogin(['a'], byId, { a: { national_id: '111111112' } }), false);
+  assert.equal(G.idLogin(['a'], byId, { a: { national_id: '11', guardian_id: '222222223' } }), false);
   assert.equal(G.idLogin(['x'], byId, {}), false);
 });
 
@@ -92,5 +92,49 @@ test('رقم من عشرة أرقام يبدأ بـ1 (سقط صفره) لا يص
   const byId = { a: st('a', 'سلمى') };
   const families = [{ id: 'f1', approved_at: 't', link_off: false, phone: '1012345678', student_ids: ['a'] }];
   const t = JSON.parse(JSON.stringify(G.sendTargets(families, byId, [])));
-  assert.deepEqual(t, { ids: [], off: 0, idle: 0, noPhone: 0, zero: 1 });
+  assert.deepEqual(t, { ids: [], off: 0, idle: 0, noPhone: 0, zero: 1, stale: [] });
+});
+
+test('idLogin: رقم الحشو أو تطابق الرقمين لا يُعد دخولًا بالهوية، كما ترفضه parents_view_id', () => {
+  const byId = { a: st('a', 'سلمى') };
+  for (const [national_id, guardian_id] of [['000000000', '222222223'], ['111111112', '999999999'], ['123456789', '123456789']]) {
+    assert.equal(G.idLogin(['a'], byId, { a: { national_id, guardian_id } }), false, national_id + ' ' + guardian_id);
+  }
+});
+
+test('stalePhone: أسرة معتمدة هاتفها ليس هاتف أي ابن نشط في ملف الطلاب', () => {
+  const byId = { a: st('a', 'سلمى', '+20 100 000 0001'), b: st('b', 'آدم', '01000000002', 'موقوف'), c: st('c', 'نور', '1000000003') };
+  const fam = (phone, student_ids, approved_at = 't') => ({ approved_at, phone, student_ids });
+  assert.equal(G.stalePhone(fam('01000000001', ['a']), byId), false);
+  assert.equal(G.stalePhone(fam('01000000003', ['a', 'c']), byId), false);   // الصفر الساقط في ملف الطالب
+  assert.equal(G.stalePhone(fam('01000000002', ['a', 'b']), byId), true);    // هاتف الموقوف لا يكفي
+  assert.equal(G.stalePhone(fam('01000000009', ['a']), byId), true);
+  assert.equal(G.stalePhone(fam('01000000009', ['a'], null), byId), false);
+  assert.equal(G.stalePhone(fam('', ['a']), byId), false);                   // له وسم «بلا رقم»
+  assert.equal(G.stalePhone(fam('01000000009', ['b']), byId), false);        // لا نشط يُقارن به
+});
+
+test('sendQuestion: تُعدّ الأسر المختلف هاتفها وتُسمّى، ولا تُتخطى', () => {
+  const byId = { a: st('a', 'سلمى', '01000000001') };
+  const families = [{ id: 'f1', label: 'أسرة علي', approved_at: 't', link_off: false, phone: '01000000009', student_ids: ['a'] }];
+  const t = G.sendTargets(families, byId, []);
+  assert.equal(t.ids.length, 1);
+  assert.match(G.sendQuestion(t), /لا يطابق.*: 1 \(أسرة علي\)/s);
+  t.stale = Array.from({ length: 23 }, (_, i) => 'س' + (i + 1));
+  assert.match(G.sendQuestion(t), /: 23 \(.*س20، و3 غيرها/s);
+  assert.ok(!G.sendQuestion(t).includes('س21'));
+});
+
+test('publishQuestion: الشعبة التي لم يبدأ رصدها تُذكر في تأكيد النشر و«نشر الكل»', () => {
+  const name = (id) => ({ s1: 'الأول', s2: 'الثاني' })[id];
+  const rows = [{ section_id: 's1', missing: 3, subjects: 1 }, { section_id: 's2', missing: 0, subjects: 0 }];
+  const one = G.publishQuestion('ف', [rows[1]], name);
+  assert.match(one, /«الثاني»/);
+  assert.match(one, /لم يبدأ الرصد/);
+  assert.doesNotMatch(one, /الناقصة/);
+  assert.match(G.publishQuestion('ف', [rows[0]], name), /الناقصة: 3/);
+  const all = G.publishQuestion('ف', rows, name, true);
+  assert.match(all, /\(2\)/);
+  assert.match(all, /الناقصة: 3/);
+  assert.match(all, /لم يبدأ الرصد.*: 1 \(الثاني\)/s);
 });

@@ -15,7 +15,8 @@ function setup(reply) {
     S: { sb: { rpc: (...args) => { calls.push(args); return Promise.resolve().then(() => reply(...args)); } } },
     esc: (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
   };
-  const context = { FG };
+  let reloads = 0;
+  const context = { FG, location: { reload: () => reloads++ } };
   vm.runInNewContext(read('report-card.js'), context);
   vm.runInNewContext(read('parents.js'), context);
   // .pa-page هي الحاوية التي تُرسم فيها الصفحة، فنعيدها هي نفسها
@@ -25,7 +26,7 @@ function setup(reply) {
     set innerHTML(v) { html = v; els = {}; },
     querySelector(sel) { return sel === '.pa-page' ? app : (els[sel] ||= { value: '', hidden: false, textContent: '', disabled: false }); },
   };
-  return { P: FG.PARENTS, app, calls, plain: () => JSON.parse(JSON.stringify(calls)) };
+  return { P: FG.PARENTS, app, calls, reloads: () => reloads, plain: () => JSON.parse(JSON.stringify(calls)) };
 }
 
 const view = {
@@ -116,4 +117,44 @@ test('بلا رمز: نموذج لا يحفظه المتصفح، ثم الدخو
   await tick();
   assert.ok(t.app.innerHTML.includes('آدم'));
   assert.ok(!t.app.innerHTML.includes('<form'));
+});
+
+test('تعذّر الاتصال بالرابط: زر إعادة المحاولة يعيد الاستدعاء، ولا زر لرفض الخادم', async () => {
+  let n = 0;
+  const t = setup(() => { if (!n++) throw new Error('offline'); return { data: view, error: null }; });
+  t.P.open(t.app, 'abc');
+  await tick();
+  assert.ok(t.app.innerHTML.includes('إعادة المحاولة'));
+  t.app.querySelector('[data-retry]').onclick();
+  await tick();
+  assert.equal(t.calls.length, 2);
+  assert.ok(t.app.innerHTML.includes('آدم'));
+  assert.ok(!t.app.innerHTML.includes('خروج'));   // لا خروج في الدخول بالرابط
+
+  const bad = setup(() => ({ data: { error: 'رابط غير صالح' }, error: null }));
+  bad.P.open(bad.app, 'abc');
+  await tick();
+  assert.ok(!bad.app.innerHTML.includes('إعادة المحاولة'));
+});
+
+test('الدخول بالهوية: إعادة المحاولة عند تعذّر الاتصال، ثم «خروج» يمحو النتيجة', async () => {
+  let n = 0;
+  const replies = [() => { throw new Error('offline'); }, () => ({ data: { error: 'الرقمان غير مطابقين' }, error: null }), () => ({ data: view, error: null })];
+  const t = setup(() => replies[n++]());
+  t.P.open(t.app, '');
+  t.app.querySelector('#pa-guardian').value = '304567890';
+  t.app.querySelector('#pa-child').value = '123456789';
+  const retry = () => t.app.querySelector('[data-retry]');
+  t.app.querySelector('form').onsubmit({ preventDefault() {} });
+  await tick();
+  assert.equal(retry().hidden, false);
+  retry().onclick();
+  await tick();
+  assert.equal(retry().hidden, true);   // رفض الخادم لا يُعاد
+  t.app.querySelector('form').onsubmit({ preventDefault() {} });
+  await tick();
+  assert.equal(t.calls.length, 3);
+  assert.ok(t.app.innerHTML.includes('خروج'));
+  t.app.querySelector('[data-exit]').onclick();
+  assert.equal(t.reloads(), 1);
 });

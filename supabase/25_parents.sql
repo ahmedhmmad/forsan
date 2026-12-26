@@ -101,12 +101,12 @@ grant execute on function public.parents_admin() to authenticated;
 -- الحفظ يعتمد الأسرة. p_family فارغ: أسرة جديدة. p_students قائمة أبنائها كاملة، وحفظ أسرة قائمة بلا أبناء يحذفها.
 create or replace function public.parents_save(p_family uuid, p_label text, p_phone text, p_students text[]) returns uuid
 language plpgsql security definer set search_path = '' as $$
-declare ids text[]; f uuid := p_family; bad text;
+declare ids text[]; f uuid := p_family; bad text; old_phone text;
 begin
   if public.my_role() is distinct from 'superadmin' then raise insufficient_privilege; end if;
   select coalesce(array_agg(distinct x), '{}') into ids from unnest(p_students) x where x is not null;
   if f is not null then
-    perform 1 from public.parent_families where id = f for update;
+    select phone into old_phone from public.parent_families where id = f for update;
     if not found then raise exception 'الأسرة غير موجودة. حدّث الصفحة.'; end if;
   end if;
   if cardinality(ids) = 0 then
@@ -131,6 +131,10 @@ begin
     insert into public.parent_families default values returning id into f;
   end if;
   update public.parent_families set label = btrim(coalesce(p_label, '')), phone = btrim(coalesce(p_phone, '')) where id = f;
+  -- رقم مصحَّح: الرابط القديم ربما وصل إلى غير أهله فيبطل، ويبقى link_off كما هو
+  if old_phone <> btrim(coalesce(p_phone, '')) then
+    delete from parents_private.links where family_id = f;
+  end if;
   delete from public.parent_family_students where family_id = f and student_id <> all (ids);
   insert into public.parent_family_students (student_id, family_id)
   select x, f from unnest(ids) x
@@ -224,9 +228,9 @@ revoke all on function public.parents_send_list(uuid[]) from public, anon;
 grant execute on function public.parents_send_list(uuid[]) to authenticated;
 
 -- ---------- نشر الدرجات (المدير العام) ----------
--- لكل فصل وشعبة في العام الحالي. missing: (النشطون × بنود الفصل × المواد المرصودة في الشعبة) − المرصود.
+-- لكل فصل وشعبة في العام الحالي. subjects: المواد التي بدأ رصدها. missing: (النشطون × بنود الفصل × subjects) − المرصود.
 create or replace function public.grades_publish_status()
-returns table (year text, term text, section_id text, published boolean, missing int)
+returns table (year text, term text, section_id text, published boolean, missing int, subjects int)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   if public.my_role() is distinct from 'superadmin' then raise insufficient_privilege; end if;
@@ -241,10 +245,12 @@ begin
     exists (select 1 from parents_private.publications p where p.year = parents_private.school_year() and p.term = t.name and p.section_id = c.id),
     ((select count(*) from public.students s where s.section_id = c.id and s.status = 'نشط')
       * (select count(*) from public.grade_items i where i.term = t.name)
-      * (select count(distinct g.subject) from g where g.sec = c.id and g.t = t.name)
-      - (select count(*) from g where g.sec = c.id and g.t = t.name))::int
+      * n.subjects
+      - (select count(*) from g where g.sec = c.id and g.t = t.name))::int,
+    n.subjects::int
   from public.sections c
   cross join (values (1, 'الفصل الدراسي الأول'), (2, 'الفصل الدراسي الثاني')) t (n, name)
+  cross join lateral (select count(distinct g.subject) as subjects from g where g.sec = c.id and g.t = t.name) n
   order by t.n, c.sort, c.id;
 end $$;
 revoke all on function public.grades_publish_status() from public, anon;
@@ -322,6 +328,8 @@ declare f uuid; since timestamptz := now() - interval '1 hour';
 begin
   -- المشوَّه لا يطابق أحدًا ولا يُسجَّل
   if p_guardian is null or p_child is null or p_guardian !~ '^[0-9]{9}$' or p_child !~ '^[0-9]{9}$' then return bad; end if;
+  -- ومثله رقم الحشو (000000000) وتكرار الرقم نفسه في الحقلين: يعرفهما أي أحد ولو سُجّلا في الملف
+  if p_guardian ~ '^([0-9])\1{8}$' or p_child ~ '^([0-9])\1{8}$' or p_guardian = p_child then return bad; end if;
   -- محاولات الرقم الواحد بالدور، فلا يتجاوز التخمين المتوازي حده. الحد الإجمالي بلا قفل:
   -- لا يتجاوزه إلا بعدد الاتصالات المتزامنة، وقفلٌ عام يجعل سيل المحاولات يعطل دخول الجميع.
   perform pg_advisory_xact_lock(hashtextextended('parents_view_id:' || p_guardian, 0));

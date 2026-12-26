@@ -19,6 +19,7 @@ function app() {
     let write = null;
     const q = {
       then(ok, no) {
+        if (table === 'grades' && !write && db.hold) return new Promise((resolve, reject) => { db.drop = () => reject(new Error('late')); }).then(ok, no);
         let res;
         if (write && db.failSave) res = { error: { message: 'offline' } };
         else {
@@ -93,4 +94,15 @@ test('قيمة لم تُحفظ: لا طباعة ولا معاينة بها، و�
   await a.print();
   assert.equal(a.db.grades[0].score, 75);
   assert.match(a.printed[0], />75</);
+});
+
+test('فشل متأخر لتبويب الكشف لا يمحو شاشة الرصد', async () => {
+  const a = app(); await a.settle();
+  a.db.hold = true;
+  await a.open('card');
+  await a.open('entry');
+  a.db.drop();
+  await a.settle();
+  assert.match(a.el('g-box').innerHTML, /value="60"/);
+  assert.doesNotMatch(a.el('g-box').innerHTML, /تعذّر/);
 });

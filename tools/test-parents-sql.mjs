@@ -184,8 +184,10 @@ test('النشر يسجَّل للعام الحالي، و missing = 3 لشعب�
   let rows = await status();
   assert.equal(rows.length, 4);
   const at = (term, s) => rows.find((r) => r.term === term && r.section_id === s);
-  assert.deepEqual(at(T1, 's1'), { year, term: T1, section_id: 's1', published: false, missing: 3 });
+  assert.deepEqual(at(T1, 's1'), { year, term: T1, section_id: 's1', published: false, missing: 3, subjects: 1 });
   assert.equal(at(T1, 's2').missing, 0);
+  // صفر الناقص وصفر المواد: لم يبدأ الرصد
+  assert.deepEqual([at(T1, 's2').subjects, at(T2, 's1').subjects], [0, 0]);
   assert.equal(at(T2, 's1').missing, 0);
 
   await h.root('select public.grades_publish($1, $2, true)', [T1, ['s1', 's2']]);
@@ -507,4 +509,29 @@ test('parents_admin يعرض link_off', async () => {
   assert.equal(await off(), false);
   await h.root('select public.parents_unapprove($1)', [f]);
   assert.equal(await off(), false);
+});
+
+test('رقم الحشو (رقم مكرر) أو رقم ولي أمر يساوي رقم الابن لا يصلح للدخول ولا يُحسب محاولة', async () => {
+  const h = await guarded();
+  for (const [g, c] of [['000000000', C1], [G, '111111111'], ['999999999', '999999999'], [G, G]]) {
+    // ولو كان مخزَّنًا هكذا في ملف الطالب
+    await h.db.query("update public.student_details set guardian_id = $1, national_id = $2 where student_id = 'p1'", [g, c]);
+    assert.deepEqual(await h.login(g, c), BAD_ID, g + ' ' + c);
+  }
+  assert.equal(await h.attempts(), 0);
+});
+
+test('تغيير هاتف الأسرة في الحفظ يبطل رابطها، وغيره يبقيه، وحالة «الرابط ملغى» لا تتغير', async () => {
+  const h = await guarded();
+  const links = async () => (await h.db.query('select count(*)::int c from parents_private.links where family_id = $1', [h.a])).rows[0].c;
+  await h.save(h.a, ['p1'], 'اسم آخر', ' 0101234567 ');
+  assert.equal(await links(), 1);
+  await h.save(h.a, ['p1'], 'أ', '0111111111');
+  assert.equal(await links(), 0);
+  assert.deepEqual(await h.link(h.token), BAD_LINK);
+  const next = await h.val('select public.parents_link($1)', [h.a]);
+  assert.notEqual(next, h.token);
+  await h.root('select public.parents_link_off($1)', [h.a]);
+  await h.save(h.a, ['p1'], 'أ', '0122222222');
+  assert.equal((await h.val('select public.parents_admin()')).families.find((f) => f.id === h.a).link_off, true);
 });

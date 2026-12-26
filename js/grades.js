@@ -660,7 +660,7 @@
       ensureItems().then(function () { return sel.tab === 'config' || sel.tab === 'status' || (sel.tab === 'card' && cloud()) ? null : sel.tab === 'top' ? Promise.all(topScopeSections(sections).map(function (x) { return ensureScores(x.id); })) : ensureScores(sel.section); }).then(function () { return sel.tab === 'card' && mine === token ? loadCard() : null; }).then(function (card) {
         if (mine !== token) return;   // اختار المستخدم شيئًا آخر أثناء التحميل
         if (sel.tab === 'entry') renderEntry(box); else if (sel.tab === 'summary') renderSummary(box); else if (sel.tab === 'card') renderCard(box, card, function () { return mine === token && box.isConnected; }); else if (sel.tab === 'top') renderTop(box, sections); else if (sel.tab === 'status') renderStatus(box); else { renderConfig(box); wireConfig(box); }
-      }).catch(fail);
+      }).catch(function (e) { if (mine === token) fail(e); });
     }
     app.innerHTML = '<div class="page-head"><div><h2>الدرجات</h2><p>' + (teacher ? 'رصد درجات شعبك ومواد تدريسك' : 'رصد درجات الطلاب وكشف الصف وإعداد البنود') + ' — العام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
       '<div class="filters no-print">' +

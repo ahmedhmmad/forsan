@@ -23,7 +23,7 @@
     return [
       ['اسم ولي الأمر', function (id) { return F.norm(of(id).guardian_name); }],
       ['رقم هوية ولي الأمر', function (id) { return idKey(of(id).guardian_id); }],
-      ['الهاتف', function (id) { var p = (byId[id] || {}).phone; return phoneKey(lostZero(p) ? '0' + latin(p).replace(/[^0-9]/g, '') : p); }],
+      ['الهاتف', function (id) { return samePhone((byId[id] || {}).phone); }],
     ].filter(function (x) { return differ(x[1]); }).map(function (x) { return x[0]; });
   };
 
@@ -49,23 +49,32 @@
       return { label: named || 'أسرة ' + String(list[0].name).trim().split(/\s+/)[0], phone: withPhone ? withPhone.phone : '', student_ids: list.map(function (s) { return s.id; }) };
     });
   };
-  // الدخول بالهوية يلزمه ابن نشط واحد على الأقل له الرقمان معًا، كما تفحص parents_view_id
+  // الهاتف للمقارنة: الصفر الساقط يُعاد
+  function samePhone(p) { return phoneKey(lostZero(p) ? '0' + latin(p).replace(/[^0-9]/g, '') : p); }
+  // أسرة معتمدة هاتفها لا يطابق هاتف أي ابن نشط في ملف الطلاب الآن: ربما تغيّر الرقم بعد الاعتماد
+  G.stalePhone = function (f, byId) {
+    var mine = phoneKey(f.phone), kids = f.student_ids.map(function (id) { return byId[id]; }).filter(function (s) { return s && s.status === 'نشط'; });
+    return !!f.approved_at && !!mine && !!kids.length && kids.every(function (s) { return samePhone(s.phone) !== mine; });
+  };
+  // الدخول بالهوية يلزمه ابن نشط واحد على الأقل له الرقمان معًا، كما تفحص parents_view_id (لا حشو ولا رقمان متطابقان)
   G.idLogin = function (ids, byId, details) {
     return ids.some(function (id) {
       var d = details[id] || {};
-      return !!byId[id] && byId[id].status === 'نشط' && /^[0-9]{9}$/.test(d.national_id || '') && /^[0-9]{9}$/.test(d.guardian_id || '');
+      function real(v) { return /^[0-9]{9}$/.test(v || '') && !/^([0-9])\1{8}$/.test(v); }
+      return !!byId[id] && byId[id].status === 'نشط' && real(d.national_id) && real(d.guardian_id) && d.national_id !== d.guardian_id;
     });
   };
 
-  // من يُرسل إليهم: المحددة، أو كل المعتمدة إن لم تُحدَّد. off: رابطها ملغى، idle: لا طالب نشطًا فيها. وكلاهما يتخطاه الخادم
+  // من يُرسل إليهم: المحددة، أو كل المعتمدة إن لم تُحدَّد. off: رابطها ملغى، idle: لا طالب نشطًا فيها. وكلاهما يتخطاه الخادم. stale: أسماء من يُرسل إليهم وهاتفهم يخالف ملف الطلاب (لا يُتخطون)
   G.sendTargets = function (families, byId, selected) {
-    var chosen = new Set(selected), out = { ids: [], off: 0, idle: 0, noPhone: 0, zero: 0 };
+    var chosen = new Set(selected), out = { ids: [], off: 0, idle: 0, noPhone: 0, zero: 0, stale: [] };
     families.forEach(function (f) {
       if (!f.approved_at || (chosen.size && !chosen.has(f.id))) return;
       if (f.link_off) return out.off++;
       if (!f.student_ids.some(function (id) { return byId[id] && byId[id].status === 'نشط'; })) return out.idle++;
       if (lostZero(f.phone)) return out.zero++;   // الدالة تعدّه صالحًا، فلا يُرسل إليها أصلًا
       if (!phoneKey(f.phone)) out.noPhone++;
+      if (G.stalePhone(f, byId)) out.stale.push(f.label || 'أسرة بلا اسم');
       out.ids.push(f.id);
     });
     return out;
@@ -74,7 +83,22 @@
   G.sendQuestion = function (t) {
     return 'إرسال رابط الدرجات بواتساب إلى ' + count(t.ids.length) + '؟' + (t.off ? '\nتُتخطى أسر رابطها ملغى: ' + t.off + '.' : '') +
       (t.idle ? '\nتُتخطى أسر بلا طلاب نشطين: ' + t.idle + '.' : '') + (t.noPhone ? '\nمنها بلا رقم صالح ولن تصلها: ' + t.noPhone + '.' : '') +
-      (t.zero ? '\nتُتخطى أسر رقمها ناقص (سقط الصفر من أوله): ' + t.zero + '.' : '');
+      (t.zero ? '\nتُتخطى أسر رقمها ناقص (سقط الصفر من أوله): ' + t.zero + '.' : '') +
+      (t.stale.length ? '\nتنبيه: أسر هاتفها لا يطابق هاتف أي من أبنائها في ملف الطلاب، وستُرسل إلى الهاتف المعتمد: ' + t.stale.length + ' (' + names(t.stale) + ').' : '');
+  };
+  // مربع التأكيد يقصّ النص الطويل؛ الباقون موسومون في القائمة
+  function names(list) { return list.slice(0, 20).join('، ') + (list.length > 20 ? '، و' + (list.length - 20) + ' غيرها موسومة في القائمة' : ''); }
+
+  // تأكيد النشر لشعبة، أو لـ«نشر الكل» (all). rows: صفوف grades_publish_status للفصل
+  G.publishQuestion = function (term, rows, name, all) {
+    if (!all) {
+      var x = rows[0];
+      return 'نشر درجات «' + term + '» لشعبة «' + name(x.section_id) + '»؟' +
+        (!x.subjects ? '\nتنبيه: لم يبدأ الرصد في هذه الشعبة.' : x.missing ? ' الدرجات الناقصة: ' + x.missing + '.' : '');
+    }
+    var empty = rows.filter(function (x) { return !x.subjects; });
+    return 'نشر درجات «' + term + '» لكل الشعب غير المنشورة (' + rows.length + ')؟ مجموع الدرجات الناقصة: ' + rows.reduce(function (a, x) { return a + x.missing; }, 0) + '.' +
+      (empty.length ? '\nمنها شعب لم يبدأ الرصد فيها: ' + empty.length + ' (' + empty.map(function (x) { return name(x.section_id); }).join('، ') + ').' : '');
   };
 
   // ---------- أجزاء مشتركة ----------
@@ -111,7 +135,7 @@
           return '<div class="card"><h3>' + t + (left ? ' <button type="button" class="btn sm primary" data-all="' + i + '">نشر الكل</button>' : '') + '</h3>' +
             F.AFF.table(['الشعبة', 'الحالة', 'الناقص', ''], mine.map(function (x) {
               return [esc(name(x.section_id)), x.published ? '<span class="tag green">منشورة</span>' : '<span class="tag gray">غير منشورة</span>',
-                x.missing ? '<span class="tag amber">' + F.n(x.missing) + '</span>' : F.n(0),
+                !x.subjects ? '<span class="tag amber">لم يبدأ الرصد</span>' : x.missing ? '<span class="tag amber">' + F.n(x.missing) + '</span>' : F.n(0),
                 '<button type="button" class="btn sm' + (x.published ? ' danger' : '') + '" data-term="' + i + '" data-sec="' + esc(x.section_id) + '" data-on="' + (x.published ? '' : '1') + '">' + (x.published ? 'إلغاء النشر' : 'نشر') + '</button>'];
             })) + '</div>';
         }).join('');
@@ -124,12 +148,11 @@
       var all = e.target.closest('[data-all]'), one = e.target.closest('[data-sec]');
       if (all) {
         var term = TERMS[all.dataset.all], wait = rows.filter(function (x) { return x.term === term && !x.published; });
-        var missing = wait.reduce(function (a, x) { return a + x.missing; }, 0);
-        if (confirm('نشر درجات «' + term + '» لكل الشعب غير المنشورة (' + wait.length + ')؟ مجموع الدرجات الناقصة: ' + missing + '.')) publish(all, term, wait.map(function (x) { return x.section_id; }), true, 'نُشرت درجات «' + term + '».');
+        if (confirm(G.publishQuestion(term, wait, name, true))) publish(all, term, wait.map(function (x) { return x.section_id; }), true, 'نُشرت درجات «' + term + '».');
       } else if (one) {
         var t = TERMS[one.dataset.term], id = one.dataset.sec, on = !!one.dataset.on;
         var row = rows.filter(function (x) { return x.term === t && x.section_id === id; })[0];
-        var ask = on ? 'نشر درجات «' + t + '» لشعبة «' + name(id) + '»؟' + (row.missing ? ' الدرجات الناقصة: ' + row.missing + '.' : '')
+        var ask = on ? G.publishQuestion(t, [row], name)
           : 'إلغاء نشر «' + t + '» لشعبة «' + name(id) + '»؟ تختفي درجاتها من صفحة ولي الأمر.';
         if (confirm(ask)) publish(one, t, [id], on, on ? 'نُشرت الدرجات.' : 'أُلغي النشر.');
       }
@@ -196,7 +219,7 @@
         if (f.id) tags = '<span class="tag amber">غير معتمدة</span>' + (f.link_off ? ' <span class="tag red">الرابط ملغى</span>' : '');
         actions = btn('approve', f, 'اعتماد', 'primary') + actions;
       }
-      var warn = warning(f.student_ids) + (f.phone && !G.linkPhone(f.phone) ? ' <span class="tag amber">رقم الأسرة غير صالح</span>' : '');
+      var warn = warning(f.student_ids) + (G.stalePhone(f, byId) ? ' <span class="tag amber">الهاتف لا يطابق ملف الطلاب</span>' : '') + (f.phone && !G.linkPhone(f.phone) ? ' <span class="tag amber">رقم الأسرة غير صالح</span>' : '');
       var check = ready && f.approved_at && !f.link_off ? '<p><label class="af-check"><input type="checkbox" data-send-one="' + esc(f.id) + '"' + (selected[f.id] ? ' checked' : '') + '> تحديد للإرسال</label></p>' : '';
       return '<div class="card gd-family"><h3><span>' + esc(f.label || 'أسرة بلا اسم') + '</span><small class="num">' + esc(f.phone || 'بلا هاتف') + '</small></h3>' + check +
         (tags || warn ? '<p>' + tags + ' ' + warn + '</p>' : '') + '<ul>' + kids + '</ul><div class="gd-acts">' + actions + '</div></div>';
@@ -282,8 +305,11 @@
         var s = byId[id] || F.AFF.student(id);
         return '• ' + s.name + ' — ولي الأمر: ' + guardian(id) + ' — ' + (s.phone || 'بلا هاتف');
       }).join('\n') + '\nهل تعتمدهم أسرة واحدة؟')) return;
-      var saving = rpc('parents_save', { p_family: f.id || null, p_label: label, p_phone: latin(phone).trim(), p_students: ids }).then(closed);
-      act(button, saving, ids.length ? 'اعتُمدت الأسرة.' : 'حُذفت الأسرة.');
+      var number = latin(phone).trim();
+      // تغيّر الهاتف يبطل الرابط في parents_save، فلا يظن المدير أن الأسرة ما زالت تملك رابطًا يعمل
+      var dropped = !!f.link_at && number !== f.phone;
+      var saving = rpc('parents_save', { p_family: f.id || null, p_label: label, p_phone: number, p_students: ids }).then(closed);
+      act(button, saving, !ids.length ? 'حُذفت الأسرة.' : 'اعتُمدت الأسرة.' + (dropped ? ' تغيّر رقم الهاتف فتوقف الرابط القديم عن العمل، ويجب إرسال رابط جديد.' : ''));
     }
     // keepBatch: فتح الرابط أو نسخه لا يغيّر ما يُرسل. غيره يبدأ دفعة جديدة، وإلا تخطّت الإعادةُ الرابطَ الجديد أو الرقم المصحَّح
     function act(button, promise, done, keepBatch) {
