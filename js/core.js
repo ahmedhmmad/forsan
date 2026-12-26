@@ -195,7 +195,7 @@ window.FG = (function () {
       (msg ? '<div class="alert">' + esc(msg) + '</div>' : '') +
       '<label class="field"><span>اسم المستخدم</span><input id="lg-email" type="text" autocomplete="username" required dir="ltr" autocapitalize="none" spellcheck="false"></label>' +
       '<label class="field"><span>كلمة المرور</span><input id="lg-pass" type="password" autocomplete="current-password" required dir="ltr"></label>' +
-      '<button class="btn primary" type="submit" id="lg-btn">دخول</button></form>';
+      '<button class="btn primary" type="submit" id="lg-btn">دخول</button><a href="#/parents">دخول أولياء الأمور</a></form>';
     el('login-form').onsubmit = function (e) {
       e.preventDefault();
       var btn = el('lg-btn'); btn.disabled = true; btn.textContent = 'جارٍ الدخول…';
@@ -277,7 +277,8 @@ window.FG = (function () {
     });
   }
 
-  function linkKey() { var r = parseHash(); return r.page === 'homeroom' ? r.q.k || '' : ''; }
+  // الصفحات التي تعمل بلا حساب: رابط مربي الفصل، وصفحة ولي الأمر برمز أو بدونه. الانتقال منها أو إليها يعيد تحميل الصفحة
+  function linkKey() { var r = parseHash(); return r.page === 'parents' || (r.page === 'homeroom' && r.q.k) ? r.page + '?' + (r.q.k || '') : ''; }
   function boot() {
     var now = new Date(), c = CFG.CENTER;
     el('side-year').textContent = CFG.SCHOOL_YEAR; el('mast-year').textContent = CFG.SCHOOL_YEAR;
@@ -289,9 +290,10 @@ window.FG = (function () {
     window.addEventListener('hashchange', function () { if (linkKey() !== link) location.reload(); else if (!link) route(); });
     if (!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY) { S.local = true; S.role = 'superadmin'; S.roles = ['superadmin']; return start(); }
     if (!window.supabase) { el('app').innerHTML = '<div class="card empty">تعذّر تحميل مكتبة Supabase (تحقق من الاتصال بالإنترنت).</div>'; return; }
-    if (link) {   // رابط مربي الفصل السري: بلا حساب، ولا يمس دخولًا محفوظًا في المتصفح
+    if (link) {   // رابط مربي الفصل أو صفحة ولي الأمر: بلا حساب، ولا يمس دخولًا محفوظًا في المتصفح
       S.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-      setAuthMode(true); FG.HR.open(el('app'), link); return;
+      var pub = parseHash();
+      setAuthMode(true); (pub.page === 'parents' ? FG.PARENTS : FG.HR).open(el('app'), pub.q.k || ''); return;
     }
     S.sb = FG.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { global: { fetch: roleFetch } });
     S.sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_OUT') showLogin(); });

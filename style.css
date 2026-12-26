@@ -937,3 +937,9 @@ dialog.im-dlg { width: min(1180px, 97vw); }
 .psy-kv th { width: 22%; background: #F2F8FC; }
 .psy-part { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 22mm; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.8; }
 .psy-ok { margin-top: 10px; font-weight: 600; }
+
+/* صفحة ولي الأمر (js/parents.js): الجدول يُمرَّر أفقيًا على الجوال */
+.pa-page { max-width: 960px; margin-inline: auto; } .pa-page > .card { margin-bottom: 14px; } .pa-page > .card.login { margin-top: 28px; }
+.pa-page h4 { margin: 14px 0 8px; } .pa-page .table-wrap { box-shadow: none; } .pa-page table.t td { white-space: nowrap; } .pa-avg { margin: 10px 0 0; }
+/* عمود المادة يبقى ظاهرًا أثناء التمرير */
+.pa-page table.t td:first-child, .pa-page table.t th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; } .pa-page table.t td:first-child { background: #fff; font-weight: 600; color: var(--head); }
