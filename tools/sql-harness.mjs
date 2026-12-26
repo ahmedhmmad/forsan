@@ -1,5 +1,5 @@
 // Postgres في الذاكرة (PGlite) لاختبار ملفات supabase/ محليًا: بلا Supabase وبلا بيانات حقيقية.
-// الملفات الحقيقية 01 و02 و03 و13 تُطبَّق كما هي، ومن 15 و16 و17 ما يعتمد عليه 23_parents.sql فقط.
+// الملفات الحقيقية 01 و02 و03 و13 تُطبَّق كما هي، ومن 15 و16 و17 ما يعتمد عليه 25_parents.sql فقط.
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
@@ -71,6 +71,6 @@ export async function freshDb() {
   await db.exec(SUPABASE);
   for (const f of ['01_foundation.sql', '02_school_data.sql', '03_grades.sql', '13_student_details.sql']) await apply(f);
   await db.exec(STUBS);
-  await apply('23_parents.sql');
+  await apply('25_parents.sql');
   return { db, as, apply };
 }

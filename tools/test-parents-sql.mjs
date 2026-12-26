@@ -1,4 +1,4 @@
-// اختبار أسر أولياء الأمور ونشر الدرجات (23_parents.sql) على PGlite وببيانات وهمية:
+// اختبار أسر أولياء الأمور ونشر الدرجات (25_parents.sql) على PGlite وببيانات وهمية:
 //   node --test tools/test-parents-sql.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ const TEACHER = '00000000-0000-0000-0000-000000000002';
 const PENDING = '00000000-0000-0000-0000-000000000003';
 const T1 = 'الفصل الدراسي الأول';
 const T2 = 'الفصل الدراسي الثاني';
-const TABLES = ['parent_families', 'parent_family_students', 'grade_publications'];
+const TABLES = ['parent_families', 'parent_family_students'];
 const NONE = '00000000-0000-0000-0000-000000000000';
 // كل دوال الإدارة بوسائط صالحة الشكل
 const ADMIN = [
@@ -43,19 +43,19 @@ async function seeded() {
   return h;
 }
 
-test('23 يُطبَّق مرتين بلا خطأ ولا يمس ما حُفظ', async () => {
+test('25 يُطبَّق مرتين بلا خطأ ولا يمس ما حُفظ', async () => {
   const h = await seeded();
   const f = await h.save(null, ['p1']);
   const token = await h.val('select public.parents_link($1)', [f]);
-  await h.apply('23_parents.sql');
-  await h.apply('23_parents.sql');
+  await h.apply('25_parents.sql');
+  await h.apply('25_parents.sql');
   assert.equal(await h.val('select public.parents_link($1)', [f]), token);
 });
 
-test('23 يتوقف برسالة إن لم تُشغَّل الملفات السابقة', async () => {
+test('25 يتوقف برسالة إن لم تُشغَّل الملفات السابقة', async () => {
   const h = await freshDb();
   await h.db.exec('drop function public.has_perm(text)');
-  await assert.rejects(h.apply('23_parents.sql'), /17_permissions/);
+  await assert.rejects(h.apply('25_parents.sql'), /17_permissions/);
 });
 
 test('غير المدير العام: كل دالة إدارة ترمي insufficient_privilege', async () => {
@@ -67,18 +67,19 @@ test('غير المدير العام: كل دالة إدارة ترمي insuffic
   await assert.rejects(h.as(null, (db) => db.query('select public.parents_admin()')), /permission denied for function/);
 });
 
-test('anon و authenticated لا يقرآن الجداول الثلاثة ولا parents_private', async () => {
+test('anon و authenticated لا يقرآن جدولي الأسر ولا parents_private', async () => {
   const h = await seeded();
   for (const uid of [ROOT, TEACHER, null]) {
     for (const t of TABLES) {
       await assert.rejects(h.as(uid, (db) => db.query('select * from public.' + t)), /permission denied/, t);
     }
-    for (const q of ['select * from parents_private.links', 'select * from parents_private.attempts', 'select parents_private.school_year()']) {
+    for (const q of ['links', 'attempts', 'approvals', 'publications'].map((t) => 'select * from parents_private.' + t)
+      .concat('select parents_private.school_year()', `select parents_private.approved('${NONE}')`)) {
       await assert.rejects(h.as(uid, (db) => db.query(q)), /permission denied/, q);
     }
   }
   const r = await h.db.query(`select relname, relrowsecurity from pg_class where relnamespace = 'public'::regnamespace and relname = any ($1)`, [TABLES]);
-  assert.equal(r.rows.length, 3);
+  assert.equal(r.rows.length, 2);
   assert.ok(r.rows.every((x) => x.relrowsecurity));
 });
 
@@ -90,7 +91,7 @@ test('الحفظ يعتمد الأسرة، و parents_admin يعرضها', async
   const x = a.families[0];
   assert.deepEqual([x.id, x.label, x.phone, x.student_ids, x.link_at, x.last_used], [f, 'أسرة أحمد', '0101', ['p1', 'p2'], null, null]);
   assert.ok(x.approved_at);
-  assert.equal((await h.db.query('select approved_by from public.parent_families')).rows[0].approved_by, 'المدير');
+  assert.equal((await h.db.query('select approved_by from parents_private.approvals')).rows[0].approved_by, 'المدير');
   // تعديل الأسرة نفسها: حذف ابن وإضافة آخر
   assert.equal(await h.save(f, ['p2', 'p3']), f);
   assert.deepEqual((await h.val('select public.parents_admin()')).families[0].student_ids, ['p2', 'p3']);
@@ -105,9 +106,9 @@ test('طالب لا يدخل أسرتين', async () => {
   assert.equal((await h.val('select public.parents_admin()')).families.length, 2);
 });
 
-test('الحفظ يرفض القائمة الفارغة والطالب المجهول وغير النشط والأسرة المجهولة', async () => {
+test('الحفظ يرفض القائمة الفارغة لأسرة جديدة والطالب المجهول وغير النشط والأسرة المجهولة', async () => {
   const h = await seeded();
-  for (const empty of [[], null]) await assert.rejects(h.save(null, empty), /طالبًا واحدًا/);
+  for (const empty of [[], null, [null]]) await assert.rejects(h.save(null, empty), /طالبًا واحدًا/);
   await assert.rejects(h.save(null, ['nope']), /غير موجود/);
   await assert.rejects(h.save(null, ['px']), /موقوف تجريبي/);
   await assert.rejects(h.save(NONE, ['p1']), /الأسرة غير موجودة/);
@@ -189,10 +190,10 @@ test('النشر يسجَّل للعام الحالي، و missing = 3 لشعب�
 
   await h.root('select public.grades_publish($1, $2, true)', [T1, ['s1', 's2']]);
   await h.root('select public.grades_publish($1, $2, true)', [T1, ['s1']]);
-  const pub = (await h.db.query('select year, term, section_id, published_by from public.grade_publications order by section_id')).rows;
+  const pub = (await h.db.query('select year, term, section_id, published_by from parents_private.publications order by section_id')).rows;
   assert.deepEqual(pub, ['s1', 's2'].map((s) => ({ year, term: T1, section_id: s, published_by: 'المدير' })));
   // نشر عام سابق لا يُحسب
-  await h.db.exec(`insert into public.grade_publications (year, term, section_id) values ('2000/2001', '${T2}', 's1')`);
+  await h.db.exec(`insert into parents_private.publications (year, term, section_id) values ('2000/2001', '${T2}', 's1')`);
   rows = await status();
   assert.deepEqual(rows.filter((r) => r.published).map((r) => [r.term, r.section_id]), [[T1, 's1'], [T1, 's2']]);
 
@@ -202,7 +203,49 @@ test('النشر يسجَّل للعام الحالي، و missing = 3 لشعب�
   await assert.rejects(h.root('select public.grades_publish($1, $2, true)', ['فصل', ['s1']]), /فصل دراسي/);
 });
 
-test('النسخة الاحتياطية تشمل الجداول الثلاثة بلا الروابط، وتُستعاد', async () => {
+test('link_off لا تعيده قائمة الإرسال، و link أو link_new يعيدانه', async () => {
+  const h = await seeded();
+  const a = await h.save(null, ['p1'], 'أ');
+  const b = await h.save(null, ['p3'], 'ب');
+  const sent = async () => (await h.root('select family_id from public.parents_send_list($1)', [[a, b]])).map((r) => r.family_id);
+  for (const again of ['parents_link', 'parents_link_new']) {
+    await h.root('select public.parents_link_off($1)', [a]);
+    assert.deepEqual(await sent(), [b]);
+    // حفظ الأسرة لا يعيد رابطًا أُلغي
+    await h.save(a, ['p1'], 'أ');
+    assert.deepEqual(await sent(), [b]);
+    await h.root(`select public.${again}($1)`, [a]);
+    assert.deepEqual(await sent(), [a, b]);
+  }
+});
+
+test('قائمة الإرسال تقفل صفوف الأسر قبل إصدار الروابط', async () => {
+  const h = await seeded();
+  const f = await h.save(null, ['p1']);
+  await h.root('select public.parents_link($1)', [f]);
+  // نسخة جديدة من الصف بلا قفل، ثم يظهر القفل في xmax
+  await h.db.exec('update public.parent_families set label = label');
+  const locked = async () => (await h.db.query("select xmax::text <> '0' as l from public.parent_families")).rows[0].l;
+  assert.equal(await locked(), false);
+  await h.root('select * from public.parents_send_list($1)', [[f]]);
+  assert.equal(await locked(), true);
+});
+
+test('حفظ أسرة قائمة بلا طلاب يحذفها', async () => {
+  const h = await seeded();
+  const count = async (t) => (await h.db.query('select count(*)::int c from ' + t)).rows[0].c;
+  for (const empty of [[], null]) {
+    const f = await h.save(null, ['p1']);
+    await h.root('select public.parents_link($1)', [f]);
+    assert.equal(await h.save(f, empty), f);
+    for (const t of ['public.parent_families', 'public.parent_family_students', 'parents_private.approvals', 'parents_private.links']) assert.equal(await count(t), 0, t);
+    await assert.rejects(h.save(f, empty), /الأسرة غير موجودة/);
+  }
+  // الطالب صار حرًا
+  await h.save(null, ['p1']);
+});
+
+test('النسخة الاحتياطية تشمل الأسر بلا الاعتماد والنشر والروابط', async () => {
   const h = await seeded();
   await h.apply('14_backup.sql');
   const f = await h.save(null, ['p1']);
@@ -210,10 +253,50 @@ test('النسخة الاحتياطية تشمل الجداول الثلاثة �
   await h.root('select public.grades_publish($1, $2, true)', [T1, ['s1']]);
   const dump = await h.val('select public.backup_dump()');
   for (const t of TABLES) assert.equal(dump.tables[t].length, 1, t);
-  assert.ok(!('links' in dump.tables) && !('attempts' in dump.tables));
-  await h.db.exec('delete from public.parent_families; delete from public.grade_publications;');
+  for (const t of ['links', 'attempts', 'approvals', 'publications', 'grade_publications']) assert.ok(!(t in dump.tables), t);
+  await h.db.exec('delete from public.parent_families');
   const r = await h.val('select public.backup_restore($1, true, 0)', [JSON.stringify(dump)]);
   assert.equal(r.skipped, 0);
   assert.equal((await h.db.query('select count(*)::int c from public.parent_family_students')).rows[0].c, 1);
-  assert.equal((await h.db.query('select count(*)::int c from parents_private.links')).rows[0].c, 0);
+  // الأسرة المستعادة بعد حذفها تنتظر اعتمادًا جديدًا
+  assert.equal((await h.val('select public.parents_admin()')).families[0].approved_at, null);
+  await assert.rejects(h.val('select public.parents_link($1)', [f]), /اعتمد/);
+});
+
+test('الاستعادة لا تُدخل ابن أسرة أخرى في أسرة معتمدة، ولا تعيد نشرًا أُلغي', async () => {
+  const h = await seeded();
+  await h.apply('14_backup.sql');
+  const a = await h.save(null, ['p1'], 'أ');
+  await h.root('select public.grades_publish($1, $2, true)', [T1, ['s1']]);
+  const dump = await h.val('select public.backup_dump()');
+  // تصحيح: p1 ليس من أبناء أ
+  await h.save(a, ['p2'], 'أ');
+  const b = await h.save(null, ['p1'], 'ب');
+  await h.root('select public.parents_link($1)', [a]);
+  await h.root('select public.grades_publish($1, $2, false)', [T1, ['s1']]);
+  await h.val('select public.backup_restore($1, true, 0)', [JSON.stringify(dump)]);
+
+  const fam = (await h.val('select public.parents_admin()')).families;
+  const x = fam.find((f) => f.id === a);
+  assert.deepEqual([x.student_ids, x.approved_at], [['p1', 'p2'], null]);
+  assert.ok(fam.find((f) => f.id === b).approved_at); // النقص لا يُبطل الاعتماد
+  for (const fn of ['parents_link', 'parents_link_new']) await assert.rejects(h.val(`select public.${fn}($1)`, [a]), /اعتمد/);
+  assert.deepEqual(await h.root('select * from public.parents_send_list($1)', [[a]]), []);
+  assert.ok((await h.root('select * from public.grades_publish_status()')).every((r) => !r.published));
+  // اعتماد المدير من جديد يعيدها
+  await h.save(a, ['p1', 'p2'], 'أ');
+  assert.equal((await h.root('select * from public.parents_send_list($1)', [[a]])).length, 1);
+});
+
+test('الاستعادة بعد إلغاء الاعتماد تُبقي الأسرة غير معتمدة', async () => {
+  const h = await seeded();
+  await h.apply('14_backup.sql');
+  const f = await h.save(null, ['p1']);
+  await h.root('select public.parents_link($1)', [f]);
+  const dump = await h.val('select public.backup_dump()');
+  await h.root('select public.parents_unapprove($1)', [f]);
+  await h.val('select public.backup_restore($1, true, 0)', [JSON.stringify(dump)]);
+  assert.equal((await h.val('select public.parents_admin()')).families[0].approved_at, null);
+  await assert.rejects(h.val('select public.parents_link($1)', [f]), /اعتمد/);
+  assert.deepEqual(await h.root('select * from public.parents_send_list($1)', [[f]]), []);
 });
