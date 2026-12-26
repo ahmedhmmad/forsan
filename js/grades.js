@@ -210,14 +210,23 @@
       }).join('');
       var avg = pcts.length ? pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length : null, lb = avg == null ? null : label(avg);
       return { html: '<tr><td class="n">' + n(i + 1) + '</td><td class="nm">' + esc(s.name) + '</td>' + cells + '<td>' + (avg == null ? '—' : '<b class="num">' + fmt(avg) + '%</b>') + '</td><td>' + (lb ? '<span class="tag ' + lb[1] + '">' + lb[0] + '</span>' : '—') + '</td></tr>',
+        grade: lb ? lb[0] : '',
         csv: [s.name].concat(bks.map(function (bk) { var t = totals(items, bk, s); return t.any ? Math.round(t.pct * 10) / 10 : ''; }), [avg == null ? '' : Math.round(avg * 10) / 10]) };
     });
     box.innerHTML = '<div class="actions no-print" style="margin-bottom:12px"><button class="btn" id="s-xlsx">تصدير Excel</button><button class="btn" id="s-pdf">تصدير PDF</button><button class="btn" id="s-print">طباعة</button><span class="save-state">النسبة المئوية في كل مادة — ' + n(filled) + ' من ' + n(subjects.length) + ' مواد فيها درجات</span></div>' +
       '<div class="table-wrap"><table class="t g"><thead><tr><th>#</th><th>الطالب</th>' + subjects.map(function (s) { return '<th>' + esc(s) + '</th>'; }).join('') + '<th>المعدل</th><th>التقدير</th></tr></thead><tbody>' + rows.map(function (r) { return r.html; }).join('') + '</tbody></table></div>';
-    F.el('s-print').onclick = function () { window.print(); };
     function sheetRows() { return [['الطالب'].concat(subjects, ['المعدل %'])].concat(rows.map(function (r) { return r.csv; })); }
     F.el('s-xlsx').onclick = function () { F.exportXlsx('class-sheet-' + sec.name, 'كشف درجات ' + sec.name, sheetRows()); };
-    F.el('s-pdf').onclick = function () { F.exportPdf('كشف درجات ' + sec.name, sheetRows()); };
+    // ورقة بالعرض: جدول الشاشة أعرض من الورقة الطولية فيُقص عند طباعته مباشرة
+    function printSheet() {
+      var all = sheetRows().map(function (r, i) { return r.concat(i ? rows[i - 1].grade : 'التقدير'); });
+      F.exportPdf('كشف درجات ' + sec.name, all, { cls: 'af-sheet land class-sheet', prepare: function (div) {
+        [].forEach.call(div.querySelectorAll('.pr-t tbody tr'), function (tr) {
+          [].slice.call(tr.cells, 2).forEach(function (td) { if (td.textContent !== '' && Number(td.textContent) < 50) td.classList.add('pct-lo'); });
+        });
+      } });
+    }
+    F.el('s-print').onclick = F.el('s-pdf').onclick = printSheet;
   }
 
   // ---------- كشف الطالب ----------

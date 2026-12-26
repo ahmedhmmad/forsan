@@ -17,11 +17,11 @@
   }
 
   // ---------- PDF: صفحة تقرير كاملة تُطبع (اختر «حفظ بصيغة PDF» من نافذة الطباعة) ----------
-  F.exportPdf = function (title, rows) {
+  F.exportPdf = function (title, rows, o) {
     var head = rows[0], body = rows.slice(1);
     F.printReport(title, '<p class="pr-meta">' + esc(metaLine(body.length)) + '</p>' +
       '<table class="pr-t"><thead><tr class="pr-gap"><th colspan="' + (head.length + 1) + '"></th></tr><tr><th>#</th>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      body.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (c) { return '<td>' + esc(c == null ? '' : c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody><tfoot><tr class="pr-gap"><td colspan="' + (head.length + 1) + '"></td></tr></tfoot></table>');
+      body.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r.map(function (c) { return '<td>' + esc(c == null ? '' : c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody><tfoot><tr class="pr-gap"><td colspan="' + (head.length + 1) + '"></td></tr></tfoot></table>', o);
   };
   // يطبع html وحده تحت الترويسة والعنوان. o: { cls: صنف CSS، file: اسم الملف المقترح، prepare(div): قبل الطباعة، bare: بلا ترويسة المركز ولا العنوان (المحتوى يحمل ترويسته) }
   F.printReport = function (title, html, o) {
