@@ -133,6 +133,10 @@ begin
   if coalesce(p_apply, false) and total_skipped > coalesce(p_max_skipped, 0) then
     raise exception 'تغيّرت البيانات بعد المعاينة، فلم يُستعد شيء. أعد اختيار الملف.';
   end if;
+  -- المشغّلات معطَّلة أثناء الاستعادة، فيُسجَّل لها سطر واحد في سجل التعديلات (إن شُغِّل 26)
+  if coalesce(p_apply, false) and to_regprocedure('audit_private.note(text,jsonb)') is not null then
+    perform audit_private.note('restore', report);
+  end if;
   return jsonb_build_object('applied', coalesce(p_apply, false), 'skipped', total_skipped, 'tables', report);
 end $$;
 revoke all on function public.backup_restore(jsonb, boolean, int) from public, anon;

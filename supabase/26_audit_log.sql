@@ -79,6 +79,47 @@ begin
 end $$;
 revoke all on all functions in schema audit_private from public, anon, authenticated;
 
+-- القراءة (المدير العام): الأحدث أولًا، 100 في كل مرة، و p_before آخر id معروض. التاريخ بتوقيت القاهرة.
+create or replace function public.audit_list(p_actor text default null, p_table text default null,
+  p_from date default null, p_to date default null, p_before bigint default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare found jsonb; n int;
+begin
+  if public.my_role() is distinct from 'superadmin' then raise insufficient_privilege; end if;
+  with page as (
+    select * from audit_private.log l
+    where (coalesce(p_actor, '') = '' or l.actor_name = p_actor)
+      and (coalesce(p_table, '') = '' or l.table_name = p_table)
+      and (p_from is null or l.at >= p_from::timestamp at time zone 'Africa/Cairo')
+      and (p_to is null or l.at < (p_to + 1)::timestamp at time zone 'Africa/Cairo')
+      and (p_before is null or l.id < p_before)
+    order by l.id desc limit 101)
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', l.id, 'at', l.at, 'actor_name', l.actor_name, 'actor_role', l.actor_role, 'action', l.action,
+      'table_name', l.table_name, 'row_key', l.row_key, 'old_data', l.old_data, 'new_data', l.new_data,
+      -- الاسم الحالي، وإلا اسمه وقت حذفه، وإلا ما في القيم
+      'who', coalesce(s.name, t.name,
+        (select d.old_data ->> 'name' from audit_private.log d where d.table_name = 'students' and d.action = 'delete' and d.student_id = l.student_id order by d.id desc limit 1),
+        (select d.old_data ->> 'name' from audit_private.log d where d.table_name = 'staff' and d.action = 'delete' and d.staff_id = l.staff_id order by d.id desc limit 1),
+        coalesce(l.new_data, l.old_data) ->> 'names', coalesce(l.new_data, l.old_data) ->> 'name',
+        coalesce(l.new_data, l.old_data) ->> 'full_name', l.student_id, l.staff_id, ''),
+      'who_kind', case when l.student_id is not null then 'student' when l.staff_id is not null then 'staff' else '' end,
+      'item', g.name) order by l.id desc), '[]'), count(*) into found, n
+  from page l
+  left join public.students s on s.id = l.student_id
+  left join public.staff t on t.id = l.staff_id
+  left join public.grade_items g on l.table_name = 'grades' and g.id::text = l.row_key ->> 'item_id';
+
+  return jsonb_build_object(
+    'rows', case when n > 100 then found - 100 else found end,
+    'more', n > 100,
+    'actors', (select coalesce(jsonb_agg(x order by x), '[]') from (select distinct actor_name x from audit_private.log) a),
+    'tables', (select coalesce(jsonb_agg(x order by x), '[]') from (select distinct table_name x from audit_private.log where table_name <> '') b),
+    'sections', (select coalesce(jsonb_object_agg(c.id, c.name), '{}') from public.sections c));
+end $$;
+revoke all on function public.audit_list(text, text, date, date, bigint) from public, anon;
+grant execute on function public.audit_list(text, text, date, date, bigint) to authenticated;
+
 -- المشغّل على كل جداول public، وعلى اعتماد الأسر وإظهار الدرجات والروابط. أعمدة المفتاح الأساسي تُمرَّر له.
 do $$
 declare t regclass; keys text;

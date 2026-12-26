@@ -156,3 +156,85 @@ test('حساب الموقع لا يقرأ السجل ولا يمسه', async () 
     }
   }
 });
+
+// audit_list بحساب المدير العام
+const list = async (h, a = {}) => (await h.root('select public.audit_list($1, $2, $3, $4, $5) as r',
+  [a.actor ?? null, a.table ?? null, a.from ?? null, a.to ?? null, a.before ?? null]))[0].r;
+
+test('audit_list للمدير العام وحده', async () => {
+  const h = await seeded();
+  for (const uid of [TEACHER, null]) await assert.rejects(h.as(uid, (db) => db.query('select public.audit_list()')), /permission denied|insufficient/);
+});
+
+test('100 سطر ثم الباقي بـ p_before، الأحدث أولًا', async () => {
+  const h = await seeded();
+  await h.owner('delete from audit_private.log');
+  await h.asRootOwner(`insert into public.sections (id, sort, name, stage) select 'x' || g, g, 'ش' || g, 'أساسي' from generate_series(1, 105) g`);
+  const first = await list(h);
+  assert.equal(first.rows.length, 100);
+  assert.equal(first.more, true);
+  assert.ok(first.rows[0].id > first.rows[99].id);
+  const rest = await list(h, { before: first.rows[99].id });
+  assert.equal(rest.rows.length, 5);
+  assert.equal(rest.more, false);
+});
+
+test('التصفية بالمستخدم والقسم، وقوائمهما', async () => {
+  const h = await seeded();
+  await h.owner('delete from audit_private.log');
+  await h.asRootOwner(`update public.students set phone = '1' where id = 'p1'`);
+  await h.owner(`update public.sections set name = 'أولى' where id = 's1'`);
+  assert.deepEqual((await list(h, { actor: 'المدير' })).rows.map((r) => r.table_name), ['students']);
+  assert.deepEqual((await list(h, { table: 'sections' })).rows.map((r) => r.actor_name), ['خارج الموقع']);
+  const all = await list(h, { actor: '', table: '' });
+  assert.equal(all.rows.length, 2);
+  assert.deepEqual(all.actors.slice().sort(), ['المدير', 'خارج الموقع'].sort());
+  assert.deepEqual(all.tables, ['sections', 'students']);
+  assert.equal(all.sections.s1, 'أولى');
+});
+
+test('التاريخ بتوقيت القاهرة', async () => {
+  const h = await seeded();
+  await h.owner('delete from audit_private.log');
+  await h.owner(`insert into audit_private.log (at, action, table_name) values ('2026-01-10T23:30:00Z', 'update', 'students')`);
+  assert.equal((await list(h, { from: '2026-01-11', to: '2026-01-11' })).rows.length, 1);
+  assert.equal((await list(h, { from: '2026-01-10', to: '2026-01-10' })).rows.length, 0);
+});
+
+test('who: اسم الطالب والبند، ويبقى الاسم بعد الحذف', async () => {
+  const h = await seeded();
+  const [{ id }] = await h.owner(`insert into public.grade_items (term, name, max_score) values ('الفصل الدراسي الأول', 'اختبار 1', 20) returning id`);
+  await h.asRootOwner(`insert into public.grades (item_id, student_id, subject, score) values ('${id}', 'p2', 'الرياضيات', 14)`);
+  let [g] = (await list(h, { table: 'grades' })).rows;
+  assert.equal(g.who, 'بسمة التجريبية');
+  assert.equal(g.who_kind, 'student');
+  assert.equal(g.item, 'اختبار 1');
+  await h.asRootOwner(`delete from public.students where id = 'p2'`);
+  const rows = (await list(h, { table: 'grades' })).rows;
+  assert.ok(rows.length >= 2);
+  for (const r of rows) assert.equal(r.who, 'بسمة التجريبية');
+});
+
+test('الاستعادة المنفَّذة سطر واحد بأعدادها، والمعاينة لا تُسجَّل', async () => {
+  const h = await seeded();
+  await h.apply('14_backup.sql');
+  const [{ d }] = await h.root('select public.backup_dump() as d');
+  await h.asRootOwner(`update public.students set phone = '999' where id = 'p1'`);
+  const before = await h.count();
+  await h.root('select public.backup_restore($1, false)', [d]);
+  assert.equal(await h.count(), before);
+  await h.root('select public.backup_restore($1, true)', [d]);
+  assert.equal(await h.count(), before + 1);
+  const [r] = (await list(h)).rows;
+  assert.equal(r.action, 'restore');
+  assert.equal(r.actor_name, 'المدير');
+  assert.equal(r.new_data.find((t) => t.table === 'students').changed, 1);
+});
+
+test('14 يعمل بلا 26', async () => {
+  const h = await seeded({ audit: false });
+  await h.apply('14_backup.sql');
+  const [{ d }] = await h.root('select public.backup_dump() as d');
+  const [{ r }] = await h.root('select public.backup_restore($1, true) as r', [d]);
+  assert.equal(r.applied, true);
+});
