@@ -166,6 +166,7 @@
     });
   }
   function open(o) { return Promise.all([templates(), service(), o.to === 'staff' ? whatsapps() : U.fresh(o.ids)]).then(function (r) { dialog(o, r[0], r[1], r[2]); }).catch(U.fail); }
+  M.call = call; M.service = service; M.result = result;   // لإرسال روابط الأسر (js/guardians.js)
   M.compose = open;   // { ids, kind, vars }: من سجل إجازة أو إذن أو مخالفة. بلا kind: رسالة حرة
   // نص غياب يوم سابق: «اليوم {التاريخ}» تصير «يوم الثلاثاء 22/12/2026». والتحويل نفسه في دالة الإرسال
   function pastText(text, day) { return fill(text.replace(/(^|[^\p{L}])اليوم(?=\s*\{\s*التاريخ\s*\})/gu, function (all, a) { return a + 'يوم ' + U.dayName(day); }), { 'التاريخ': F.fmtDate(day) }); }

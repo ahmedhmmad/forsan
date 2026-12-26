@@ -9,6 +9,8 @@
 //   absence-day  { day, student_ids? }  مثلها ليوم بعينه (اليوم أو يوم سابق)، بتاريخه في النص
 //   repeat   { from, to, min, student_ids? }  تكرار الغياب، والعدد يُحسب هنا من سجل الحضور
 //   send-staff { batch_id, kind, title, text, staff_ids }  للعاملين النشطين، ويلزمها staff.view أيضًا
+//   parents  { batch_id, family_ids, base }  رابط درجات كل أسرة (25_parents.sql)، للمدير العام وحده. base: عنوان الموقع.
+//            الرابط يُركَّب هنا ولا يُحفظ ولا يُعاد: الأرشيف يقرؤه من له صلاحية الرسائل
 //   refresh  { batch_ids }  تحديث حالات الرسائل في الأرشيف
 // الأرقام تُقرأ هنا ولا تُقبل من الصفحة: students.phone (هاتف ولي الأمر)، والإخوة على رقم واحد في رسالة واحدة.
 // وللعاملين staff_details.whatsapp ثم staff.phone، ورسالة لكل عامل.
@@ -25,7 +27,15 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 type Student = { id: string; name: string; phone: string; section: string };
-type Msg = { externalId: string; phone: string; text: string; studentIds: string[]; names: string };
+// archive: ما يُحفظ بدل النص حين يحوي سرًا
+type Msg = { externalId: string; phone: string; text: string; studentIds: string[]; names: string; archive?: string };
+type Family = { family_id: string; phone: string; names: string[]; student_ids: string[]; token: string };
+// دفعات روابط الأسر بهذه البادئة: لا يُحفظ ولا يُعاد من نص الخدمة ولا من تفاصيل الأخطاء شيء، فقد تحوي نص الرسالة وفيه الرمز
+const PARENTS = 'fg-parents-';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+// حالات الخدمة المعروفة، ووقتها
+const STATUSES = ['queued', 'sending', 'sent', 'delivered', 'read', 'failed', 'cancelled'];
+const iso = (v: unknown) => (typeof v === 'string' && !isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
 type Ctx = { user: SupabaseClient; admin: SupabaseClient; who: string; api: string; key: string };
 
 const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
@@ -105,6 +115,7 @@ async function staffMessages(ctx: Ctx, ids: string[], text: string): Promise<{ m
 /** يضيف الرسائل إلى قائمة SendWhats ويحفظها في الأرشيف. إعادة الطلب نفسه آمنة: لا تتكرر رسالة داخل الدفعة */
 async function sendBatch(ctx: Ctx, batchId: string, kind: string, title: string, msgs: Msg[], noPhone: Msg[]) {
   let queued = 0, alreadySent = 0, error = '', done = 0;
+  const secret = batchId.startsWith(PARENTS), why = (e: { message: string }) => (secret ? '' : ': ' + e.message);
   const rejected = new Map<string, string>();
   // الخدمة لا تعيد معرّفًا قبلته من قبل: ما فشل بعد قبوله يأخذ معرّفًا جديدًا، وما رُفض أو كان بلا رقم يُحدَّث سجله
   const old = new Map((must(await ctx.admin.from('wa_messages').select('external_id,status').eq('batch_id', batchId).in('status', NOT_SENT).limit(1000)) as { external_id: string; status: string }[]).map((r) => [r.external_id, r.status]));
@@ -119,21 +130,21 @@ async function sendBatch(ctx: Ctx, batchId: string, kind: string, title: string,
     if (!res.ok) {
       // كل أرقام الطلب غير صالحة: تُحفظ مرفوضة ونكمل
       if (res.status === 400 && /valid phone/i.test(out?.error?.message ?? '')) { part.forEach((m) => rejected.set(m.externalId, 'رقم غير صالح')); continue; }
-      error = out?.error?.message ?? `ردّت SendWhats بالرمز ${res.status}`; break;
+      error = secret ? `لم تقبل خدمة SendWhats الطلب أو تعذّر الاتصال بها (الرمز ${res.status})` : out?.error?.message ?? `ردّت SendWhats بالرمز ${res.status}`; break;
     }
-    queued += out?.queued ?? 0; alreadySent += out?.alreadyKnown ?? 0;
-    for (const r of out?.rejected ?? []) rejected.set(r.externalId, r.reason ?? 'مرفوض');
+    queued += Number(out?.queued) || 0; alreadySent += Number(out?.alreadyKnown) || 0;
+    for (const r of out?.rejected ?? []) rejected.set(r.externalId, secret ? 'رفضتها خدمة الإرسال' : r.reason ?? 'مرفوض');
   }
-  const row = (m: Msg, status: string, err: string | null) => ({ batch_id: batchId, external_id: m.externalId, kind, title, student_ids: m.studentIds, names: m.names, phone: m.phone, body: m.text, status, error: err, created_by: ctx.who });
+  const row = (m: Msg, status: string, err: string | null) => ({ batch_id: batchId, external_id: m.externalId, kind, title, student_ids: m.studentIds, names: m.names, phone: m.phone, body: m.archive ?? m.text, status, error: err, created_by: ctx.who });
   const rows = msgs.slice(0, done).map((m) => (rejected.has(m.externalId) ? row(m, 'rejected', rejected.get(m.externalId)!) : row(m, 'queued', null)))
     .concat(error ? [] : noPhone.map((m) => row(m, 'nophone', m.phone ? 'رقم غير صالح' : m.studentIds.length ? 'لا رقم لولي الأمر' : 'لا رقم للعامل')));
   for (const r of rows.filter((r) => r.status === 'queued' && old.has(r.external_id))) {
     const { error: e } = await ctx.admin.from('wa_messages').update({ ...r, created_at: new Date().toISOString() }).eq('batch_id', batchId).eq('external_id', r.external_id);
-    if (e && !error) error = 'أُرسلت الرسائل لكن تعذّر حفظها في الأرشيف، فلا تُعد الإرسال: ' + e.message;
+    if (e && !error) error = 'أُرسلت الرسائل لكن تعذّر حفظها في الأرشيف، فلا تُعد الإرسال' + why(e);
   }
   for (let i = 0; i < rows.length; i += 500) {
     const { error: e } = await ctx.admin.from('wa_messages').upsert(rows.slice(i, i + 500), { onConflict: 'batch_id,external_id', ignoreDuplicates: true });
-    if (e && !error) error = 'أُرسلت الرسائل لكن تعذّر حفظها في الأرشيف، فلا تُعد الإرسال: ' + e.message;
+    if (e && !error) error = 'أُرسلت الرسائل لكن تعذّر حفظها في الأرشيف، فلا تُعد الإرسال' + why(e);
   }
   return { ...(error ? { error } : {}), batchId, queued, alreadySent, rejected: rejected.size, noPhone: noPhone.map((m) => m.names) };
 }
@@ -174,6 +185,21 @@ async function repeat(ctx: Ctx, from: string, to: string, min: number, only: str
   return sendBatch(ctx, `fg-repeat-${from}-${to}`, 'repeat', `${t.title} ${dmy(from)} – ${dmy(to)}`, msgs, noPhone);
 }
 
+/** رابط لكل أسرة معتمدة لم يُلغَ رابطها. القاعدة تتخطى غيرها وتُصدر الرابط لمن لا رابط له */
+async function parents(ctx: Ctx, batchId: string, ids: string[], base: string) {
+  const list: Family[] = [];
+  // على دفعات: ردّ القاعدة يُقص عند ألف صف
+  for (let i = 0; i < ids.length; i += 500) list.push(...must(await ctx.user.rpc('parents_send_list', { p_ids: ids.slice(i, i + 500) })) as Family[]);
+  const msgs: Msg[] = [], noPhone: Msg[] = [];
+  for (const f of list) {
+    const text = (link: string) => `السلام عليكم. رابط درجات أبنائكم (${joinNames(f.names)}) في ${CENTER}، وهو خاص بأسرتكم فلا ترسلوه إلى أحد:\n${link}`;
+    const phone = intl(f.phone);
+    (phone ? msgs : noPhone).push({ externalId: f.family_id, phone: phone || f.phone, text: text(`${base}#/parents?k=${f.token}`), archive: text('[رابط الأسرة]'), studentIds: f.student_ids, names: f.names.join('، ') });
+  }
+  const r = await sendBatch(ctx, PARENTS + batchId, 'parents', 'رابط درجات الأبناء', msgs, noPhone);
+  return { ...r, skipped: ids.length - list.length };
+}
+
 async function refresh(ctx: Ctx, batchIds: string[]) {
   let updated = 0; const failed: string[] = [];
   for (const b of batchIds.slice(0, 60)) {
@@ -186,11 +212,13 @@ async function refresh(ctx: Ctx, batchIds: string[]) {
       page.forEach((r) => was.set(r.external_id, r.status)); if (page.length < 1000) break;
     }
     // ما تغيّرت حالته فقط، على دفعات متوازية
-    const list = ((out?.messages ?? []) as Record<string, string>[]).filter((m) => was.has(m.externalId) && was.get(m.externalId) !== m.status && !['rejected', 'nophone', 'opened'].includes(was.get(m.externalId)!));
+    const secret = b.startsWith(PARENTS);
+    const list = ((out?.messages ?? []) as Record<string, string>[]).filter((m) => was.has(m.externalId) && was.get(m.externalId) !== m.status && !['rejected', 'nophone', 'opened'].includes(was.get(m.externalId)!) && (!secret || STATUSES.includes(m.status)));
     for (let i = 0; i < list.length; i += 20) {
       const res = await Promise.all(list.slice(i, i + 20).map((m) => ctx.admin.from('wa_messages')
-        .update({ status: m.status, sent_at: m.sentAt ?? null, delivered_at: m.deliveredAt ?? null, error: m.error ?? null }).eq('batch_id', b).eq('external_id', m.externalId)));
-      for (const { error } of res) if (error) failed.push(`${b}: ${error.message}`); else updated++;
+        .update(secret ? { status: m.status, sent_at: iso(m.sentAt), delivered_at: iso(m.deliveredAt), error: m.error ? 'تعذّر الإرسال' : null }
+          : { status: m.status, sent_at: m.sentAt ?? null, delivered_at: m.deliveredAt ?? null, error: m.error ?? null }).eq('batch_id', b).eq('external_id', m.externalId)));
+      for (const { error } of res) if (error) failed.push(`${b}: ${secret ? 'تعذّر حفظ الحالة' : error.message}`); else updated++;
     }
   }
   return { updated, failed };
@@ -242,6 +270,14 @@ Deno.serve(async (req) => {
       if (!/^[\w-]{6,100}$/.test(batchId) || !text || text.length > 3500 || !ids.length || ids.length > 3000) return json({ error: 'طلب غير صالح' }, 400);
       const { msgs, noPhone } = await staffMessages(ctx, ids, text);
       r = await sendBatch(ctx, 'fg-' + batchId, String(b.kind ?? 'custom').slice(0, 40), String(b.title ?? '').slice(0, 120), msgs, noPhone);
+    } else if (b.action === 'parents') {
+      const { data: rank, error: rankErr } = await user.rpc('my_role');
+      if (rankErr || rank !== 'superadmin') return json({ error: 'إرسال روابط الأسر للمدير العام وحده' }, 403);
+      const batchId = String(b.batch_id ?? ''), ids = [...new Set(strings(b.family_ids))], base = typeof b.base === 'string' ? b.base : '';
+      if (!/^[\w-]{6,100}$/.test(batchId) || !ids.length || ids.length > 3000 || !ids.every((id) => UUID.test(id))) return json({ error: 'طلب غير صالح' }, 400);
+      // عنوان الموقع من متصفح المدير: https بلا # ولا ? ولا @ ولا مسافات، فالرمز يُلحق بعده
+      if (base.length > 300 || !/^https:\/\/(?:(?![#?@\\])[!-~])+$/.test(base) || !URL.canParse(base)) return json({ error: 'عنوان الموقع غير صالح: الإرسال من الموقع المنشور (https) فقط' }, 400);
+      r = await parents(ctx, batchId, ids, base);
     } else return json({ error: 'إجراء غير معروف' }, 400);
     return json(r, r.error ? 502 : 200);
   } catch (e) {

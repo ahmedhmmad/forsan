@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const context = { FG: { register() {}, esc: String } };
+const context = { FG: { register() {}, esc: String, plural: (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n <= 10 ? n + ' ' + few : n + ' ' + many) } };
 vm.runInNewContext(readFileSync(new URL('../js/guardians.js', import.meta.url), 'utf8'), context);
 const G = context.FG.GUARD;
 const suggest = (students, details = {}, taken = []) => JSON.parse(JSON.stringify(G.suggest(students, details, taken)));
@@ -43,6 +43,16 @@ test('suggest: النشطون فقط، والمأخوذون مستثنون', () 
   const list = [st('a', 'سلمى', '01000000001'), st('b', 'آدم', '01000000001', 'موقوف'), st('c', 'نور', '01000000001'), st('d', 'ليلى', '01000000001', 'مبدئي')];
   assert.deepEqual(ids(suggest(list, {}, ['c'])), [['a']]);
   assert.deepEqual(ids(suggest(list, {}, new Set(['a', 'c']))), []);
+});
+
+test('sendTargets: المحددة أو كل المعتمدة، وتُتخطى الملغى رابطها ولا تُعد من غير المعتمدة', () => {
+  const byId = { a: st('a', 'سلمى'), b: st('b', 'آدم', '', 'موقوف') };
+  const fam = (id, extra) => ({ id, approved_at: 't', link_off: false, phone: '01000000001', student_ids: ['a'], ...extra });
+  const families = [fam('f1'), fam('f2', { link_off: true }), fam('f3', { approved_at: null }), fam('f4', { phone: '12' }), fam('f5', { student_ids: ['b'] })];
+  const targets = (selected) => JSON.parse(JSON.stringify(G.sendTargets(families, byId, selected)));
+  assert.deepEqual(targets([]), { ids: ['f1', 'f4'], off: 1, idle: 1, noPhone: 1 });
+  assert.deepEqual(targets(['f1', 'f2', 'f3']), { ids: ['f1'], off: 1, idle: 0, noPhone: 0 });
+  assert.match(G.sendQuestion(targets([])), /إلى أسرتين.*رابطها ملغى: 1/s);
 });
 
 test('idLogin: يلزم ابن نشط له رقم هوية ورقم هوية ولي أمر، كل منهما 9 أرقام', () => {
