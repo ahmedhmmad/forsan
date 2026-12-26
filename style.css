@@ -929,7 +929,7 @@ dialog.im-dlg { width: min(1180px, 97vw); }
 .psy .af-acts { flex-wrap: wrap; }
 @media print { .psy-sheet .pr-t td { white-space: pre-line; } }
 .psy-note { font-size: 12.5px; color: var(--muted); max-width: 240px; white-space: pre-line; overflow-wrap: anywhere; margin-top: 4px; }
-.psy-secs { border: 1px solid var(--line); border-radius: 11px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; max-height: 150px; overflow: auto; }
+.psy-secs { border: 1px solid var(--line); border-radius: 11px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .psy-secs legend { font-size: 12.5px; color: var(--muted); font-weight: 600; }
 .psy-secs label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .psy-kv { width: 100%; border-collapse: collapse; }
