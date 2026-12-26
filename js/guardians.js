@@ -11,7 +11,21 @@
     var t = latin(p).replace(/[^0-9]/g, ''), d = /^01[0-9]{9}$/.test(t) ? '2' + t : t.replace(/^00/, '');
     return /^[1-9][0-9]{9,14}$/.test(d) ? d : '';
   }
-  function idKey(v) { var t = latin(v).replace(/[\s\-]/g, ''); return /^[0-9]{9}$/.test(t) ? t : ''; }
+  // رقم مكرر (000000000) حشوٌ لا هوية
+  function idKey(v) { var t = latin(v).replace(/[\s\-]/g, ''); return /^[0-9]{9}$/.test(t) && !/^([0-9])\1{8}$/.test(t) ? t : ''; }
+  // عشرة أرقام تبدأ بـ1: رقم مصري سقط صفره، ولو أُرسل إليه لذهب إلى رقم أجنبي
+  function lostZero(p) { return /^1[0-9]{9}$/.test(latin(p).replace(/[^0-9]/g, '')); }
+  G.linkPhone = function (p) { return lostZero(p) ? '' : phoneKey(p); };
+  // ما يختلف بين أبناء المجموعة من بيانات ولي الأمر، فيُنبَّه المدير قبل اعتمادها
+  G.conflicts = function (ids, byId, details) {
+    function differ(value) { return new Set(ids.map(value).filter(Boolean)).size > 1; }
+    function of(id) { return details[id] || {}; }
+    return [
+      ['اسم ولي الأمر', function (id) { return F.norm(of(id).guardian_name); }],
+      ['رقم هوية ولي الأمر', function (id) { return idKey(of(id).guardian_id); }],
+      ['الهاتف', function (id) { var p = (byId[id] || {}).phone; return phoneKey(lostZero(p) ? '0' + latin(p).replace(/[^0-9]/g, '') : p); }],
+    ].filter(function (x) { return differ(x[1]); }).map(function (x) { return x[0]; });
+  };
 
   // أسر مقترحة من النشطين غير المأخوذين: برقم هوية ولي الأمر، وإلا بالهاتف. takenIds: مصفوفة أو Set
   G.suggest = function (students, details, takenIds) {
@@ -31,7 +45,7 @@
     });
     return Array.from(groups.values()).map(function (list) {
       var named = list.map(function (s) { return String((details[s.id] || {}).guardian_name || '').trim(); }).filter(Boolean)[0];
-      var withPhone = list.filter(function (s) { return phoneKey(s.phone); })[0];
+      var withPhone = list.filter(function (s) { return G.linkPhone(s.phone); })[0] || list.filter(function (s) { return phoneKey(s.phone); })[0];
       return { label: named || 'أسرة ' + String(list[0].name).trim().split(/\s+/)[0], phone: withPhone ? withPhone.phone : '', student_ids: list.map(function (s) { return s.id; }) };
     });
   };
@@ -45,11 +59,12 @@
 
   // من يُرسل إليهم: المحددة، أو كل المعتمدة إن لم تُحدَّد. off: رابطها ملغى، idle: لا طالب نشطًا فيها. وكلاهما يتخطاه الخادم
   G.sendTargets = function (families, byId, selected) {
-    var chosen = new Set(selected), out = { ids: [], off: 0, idle: 0, noPhone: 0 };
+    var chosen = new Set(selected), out = { ids: [], off: 0, idle: 0, noPhone: 0, zero: 0 };
     families.forEach(function (f) {
       if (!f.approved_at || (chosen.size && !chosen.has(f.id))) return;
       if (f.link_off) return out.off++;
       if (!f.student_ids.some(function (id) { return byId[id] && byId[id].status === 'نشط'; })) return out.idle++;
+      if (lostZero(f.phone)) return out.zero++;   // الدالة تعدّه صالحًا، فلا يُرسل إليها أصلًا
       if (!phoneKey(f.phone)) out.noPhone++;
       out.ids.push(f.id);
     });
@@ -58,7 +73,8 @@
   function count(k) { return F.plural(k, 'أسرة واحدة', 'أسرتين', 'أسر', 'أسرة'); }
   G.sendQuestion = function (t) {
     return 'إرسال رابط الدرجات بواتساب إلى ' + count(t.ids.length) + '؟' + (t.off ? '\nتُتخطى أسر رابطها ملغى: ' + t.off + '.' : '') +
-      (t.idle ? '\nتُتخطى أسر بلا طلاب نشطين: ' + t.idle + '.' : '') + (t.noPhone ? '\nمنها بلا رقم صالح ولن تصلها: ' + t.noPhone + '.' : '');
+      (t.idle ? '\nتُتخطى أسر بلا طلاب نشطين: ' + t.idle + '.' : '') + (t.noPhone ? '\nمنها بلا رقم صالح ولن تصلها: ' + t.noPhone + '.' : '') +
+      (t.zero ? '\nتُتخطى أسر رقمها ناقص (سقط الصفر من أوله): ' + t.zero + '.' : '');
   };
 
   // ---------- أجزاء مشتركة ----------
@@ -129,6 +145,8 @@
     box.innerHTML = SAY + '<div data-main><div class="loading">جارٍ التحميل…</div></div>';
     var main = box.querySelector('[data-main]'), families = [], suggested = [], byId = {}, details = {}, shown = PAGE, pick = null;
     var ready = false, selected = {}, batch = null, sending = false;   // ready: خدمة الإرسال مضبوطة
+    // busy: إجراء لم يُحدَّث بعده العرض، فلا يبدأ آخر على حالة قديمة. editing: المحرر مفتوح، فلا يُعاد الرسم فوقه
+    var busy = false, editing = false;
     F.S.data.students.forEach(function (s) { byId[s.id] = s; });
 
     function load(done) {
@@ -140,7 +158,11 @@
         suggested = G.suggest(F.S.data.students, details, taken).sort(function (a, b) { return a.label.localeCompare(b.label, 'ar'); });
         suggested.forEach(function (f, i) { f.key = 's' + i; });
         draw(); if (done) say(done);
-      }).catch(function (e) { if (done) say(done + ' لكن تعذّر تحديث القائمة: ' + message(e), true); else fail(main, e); });
+      }).catch(function (e) {
+        if (!done) return fail(main, e);
+        // لا تبقى أزرار على حالة قديمة (كرابط أُلغي ولم يظهر إلغاؤه)
+        if (main.isConnected) main.innerHTML = '<div class="card empty">' + esc(done + ' لكن تعذّر تحديث القائمة: ' + message(e) + ' حدّث الصفحة.') + '</div>';
+      });
     }
     function inView(v) {
       return v === 'suggested' ? suggested : families.filter(function (f) { return !!f.approved_at === (v === 'approved'); });
@@ -152,11 +174,18 @@
       return words.every(function (w) { return text.indexOf(w) > -1; });
     }
     function btn(act, f, label, cls) { return '<button type="button" class="btn sm ' + (cls || '') + '" data-act="' + act + '" data-key="' + esc(f.key) + '">' + label + '</button>'; }
+    function guardian(id) { return String((details[id] || {}).guardian_name || '').trim() || 'غير مسجّل'; }
+    function kidItem(id) {
+      var s = byId[id] || F.AFF.student(id);
+      return '<li>' + esc(s.name) + (s.section ? ' — ' + esc(s.section) : '') + (s.status && s.status !== 'نشط' ? ' <span class="tag gray">' + esc(s.status) + '</span>' : '') +
+        '<small class="save-state">ولي الأمر: ' + esc(guardian(id)) + ' · <span class="num">' + esc(s.phone || 'بلا هاتف') + '</span></small></li>';
+    }
+    function warning(ids) {
+      var diff = G.conflicts(ids, byId, details);
+      return diff.length ? '<span class="tag red">يختلف بين الأبناء: ' + diff.join('، ') + '</span>' : '';
+    }
     function familyCard(f) {
-      var kids = f.student_ids.map(function (id) {
-        var s = byId[id] || F.AFF.student(id);
-        return '<li>' + esc(s.name) + (s.section ? ' — ' + esc(s.section) : '') + (s.status && s.status !== 'نشط' ? ' <span class="tag gray">' + esc(s.status) + '</span>' : '') + '</li>';
-      }).join('');
+      var kids = f.student_ids.map(kidItem).join('');
       var tags = '', actions = btn('edit', f, 'تعديل');
       if (f.approved_at) {
         tags = '<span class="tag green">معتمدة</span> ' + (f.link_off ? '<span class="tag red">الرابط ملغى</span>' : f.link_at ? '<span class="tag">رابط صادر</span>' : '<span class="tag gray">بلا رابط</span>') +
@@ -167,9 +196,10 @@
         if (f.id) tags = '<span class="tag amber">غير معتمدة</span>' + (f.link_off ? ' <span class="tag red">الرابط ملغى</span>' : '');
         actions = btn('approve', f, 'اعتماد', 'primary') + actions;
       }
+      var warn = warning(f.student_ids) + (f.phone && !G.linkPhone(f.phone) ? ' <span class="tag amber">رقم الأسرة غير صالح</span>' : '');
       var check = ready && f.approved_at && !f.link_off ? '<p><label class="af-check"><input type="checkbox" data-send-one="' + esc(f.id) + '"' + (selected[f.id] ? ' checked' : '') + '> تحديد للإرسال</label></p>' : '';
       return '<div class="card gd-family"><h3><span>' + esc(f.label || 'أسرة بلا اسم') + '</span><small class="num">' + esc(f.phone || 'بلا هاتف') + '</small></h3>' + check +
-        (tags ? '<p>' + tags + '</p>' : '') + '<ul>' + kids + '</ul><div class="gd-acts">' + actions + '</div></div>';
+        (tags || warn ? '<p>' + tags + ' ' + warn + '</p>' : '') + '<ul>' + kids + '</ul><div class="gd-acts">' + actions + '</div></div>';
     }
     function drawList() {
       var list = inView(view).filter(matches);
@@ -177,13 +207,14 @@
         (list.length > shown ? '<button type="button" class="btn" data-more>عرض المزيد (' + (list.length - shown) + ')</button>' : '');
     }
     function draw() {
-      var noPhone = F.S.data.students.filter(function (s) { return s.status === 'نشط' && !phoneKey(s.phone); }).length;
+      if (editing) return;   // ردّ متأخر لا يمحو المحرر، ويُعاد الرسم عند إغلاقه
+      var noPhone = F.S.data.students.filter(function (s) { return s.status === 'نشط' && !G.linkPhone(s.phone); }).length;
       var noId = inView('approved').filter(function (f) { return !G.idLogin(f.student_ids, byId, details); }).length;
       main.innerHTML = '<p class="save-state">طلاب نشطون بلا رقم هاتف: <b>' + F.n(noPhone) + '</b> · أسر معتمدة لا يمكنها الدخول بالهوية: <b>' + F.n(noId) + '</b></p>' +
-        '<div class="chips">' + VIEWS.map(function (v) { return '<button type="button" class="chip" data-view="' + v[0] + '" aria-pressed="' + (v[0] === view) + '">' + v[1] + '<b>' + inView(v[0]).length + '</b></button>'; }).join('') + '</div>' +
+        '<div data-editor></div><div data-browse><div class="chips">' + VIEWS.map(function (v) { return '<button type="button" class="chip" data-view="' + v[0] + '" aria-pressed="' + (v[0] === view) + '">' + v[1] + '<b>' + inView(v[0]).length + '</b></button>'; }).join('') + '</div>' +
         '<div class="filters"><label class="field grow"><span>بحث باسم الأسرة أو الطالب أو الهاتف</span><input type="search" data-q autocomplete="off" value="' + esc(query) + '"></label><div class="actions"><button type="button" class="btn" data-add-family>أسرة جديدة</button></div></div>' +
         (ready && inView('approved').length ? '<div class="gd-acts gd-send"><button type="button" class="btn primary" data-send></button><button type="button" class="btn" data-unselect hidden>إلغاء التحديد</button></div>' : '') +
-        '<div data-editor></div><div data-families></div>';
+        '<div data-families></div></div>';
       main.querySelector('[data-q]').oninput = function () { query = this.value; shown = PAGE; drawList(); };
       drawList(); drawSend();
     }
@@ -198,51 +229,68 @@
     // الرابط يُركَّب في الدالة، ولا يمر بالمتصفح ولا بالأرشيف
     function send() {
       var t = G.sendTargets(families, byId, chosen());
-      if (sending || !t.ids.length || !confirm(G.sendQuestion(t))) return;
+      if (busy || !t.ids.length || !confirm(G.sendQuestion(t))) return;
       var key = t.ids.join();
       // إعادة المحاولة للقائمة نفسها بالدفعة نفسها، فلا تتكرر رسالة وصلت إلى الخدمة
       if (!batch || batch.key !== key) batch = { key: key, id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8) };
-      sending = true; drawSend(); say('');
+      busy = sending = true; drawSend(); say('');
       F.MSG.call('parents', { batch_id: batch.id, family_ids: t.ids, base: location.origin + location.pathname }).then(function (d) {
         sending = false;
         if (d.error) {
-          drawSend();
+          busy = false; drawSend();
           var why = d.error === 'إجراء غير معروف' ? 'أعد نشر الدالة send-whatsapp في Supabase بنسختها الجديدة، فالمنشورة لا ترسل الروابط' : d.error;
           return say((d.queued ? F.MSG.result(d) + ' ثم توقف الإرسال: ' : 'لم يكتمل الإرسال: ') + why, true);
         }
         batch = null; selected = {};
-        var skipped = t.off + t.idle + (d.skipped || 0);
-        return load(F.MSG.result(d) + (skipped ? ' تُخطيت ' + count(skipped) + ' (رابط ملغى، أو أُلغي اعتمادها، أو بلا طلاب نشطين).' : '') + ' تابعها في الطلاب ← الرسائل ← الأرشيف.');
-      }).catch(function (e) { sending = false; drawSend(); say('لم يكتمل الإرسال: ' + message(e), true); });
+        var skipped = t.off + t.idle + t.zero + (d.skipped || 0);
+        return load(F.MSG.result(d) + (skipped ? ' تُخطيت ' + count(skipped) + ' (رابط ملغى، أو أُلغي اعتمادها، أو بلا طلاب نشطين، أو رقمها ناقص).' : '') + ' تابعها في الطلاب ← الرسائل ← الأرشيف.').then(function () { busy = false; drawSend(); });
+      }).catch(function (e) { busy = sending = false; drawSend(); say('لم يكتمل الإرسال: ' + message(e), true); });
     }
 
+    function closed() { editing = false; F.AFF.dirty = null; }
+    // ما دام المحرر مفتوحًا تُخفى القائمة وأزرارها، فلا يُعتمد أو يُرسل غير ما فيه
     function edit(f) {
       var at = main.querySelector('[data-editor]');
       at.innerHTML = '<form class="card gd-edit" novalidate><h3>' + (f.id ? 'تعديل الأسرة' : 'أسرة جديدة') + '</h3>' +
         '<div class="filters"><label class="field grow"><span>اسم الأسرة</span><input name="label" maxlength="120" value="' + esc(f.label) + '"></label><label class="field"><span>هاتف ولي الأمر</span><input name="phone" type="tel" dir="ltr" maxlength="30" value="' + esc(f.phone) + '"></label></div>' +
-        '<p class="save-state">الأبناء</p><div data-pick></div><div class="gd-acts"><button type="submit" class="btn primary">اعتماد</button><button type="button" class="btn" data-cancel>إغلاق</button></div></form>';
+        '<p class="save-state">الأبناء</p><div data-pick></div><p data-warn></p><ul data-kids></ul><div class="gd-acts"><button type="button" class="btn primary" data-save>اعتماد</button><button type="button" class="btn" data-cancel>إغلاق</button></div></form>';
       var form = at.querySelector('form'), taken = {};
+      editing = true; main.querySelector('[data-browse]').hidden = true;
       families.forEach(function (x) { if (x.id !== f.id) x.student_ids.forEach(function (id) { taken[id] = 1; }); });
-      pick = F.AFF.picker(at.querySelector('[data-pick]'), f.student_ids, null, function () {
+      pick = F.AFF.picker(at.querySelector('[data-pick]'), f.student_ids, function (ids) {
+        at.querySelector('[data-kids]').innerHTML = ids.map(kidItem).join('');
+        at.querySelector('[data-warn]').innerHTML = warning(ids);
+      }, function () {
         return F.S.data.students.filter(function (s) { return s.status === 'نشط' && !taken[s.id]; });
       });
-      at.querySelector('[data-cancel]').onclick = function () { at.innerHTML = ''; };
-      form.onsubmit = function (e) {
-        e.preventDefault();
-        save(f, form.elements.label.value, form.elements.phone.value, pick.ids(), form.querySelector('[type=submit]'));
-      };
+      function state() { return JSON.stringify([form.elements.label.value, form.elements.phone.value, pick.ids()]); }
+      var first = state();
+      F.AFF.dirty = function () { return form.isConnected && state() !== first; };
+      form.onsubmit = function (e) { e.preventDefault(); };   // Enter في الحقول لا يعتمد
+      at.querySelector('[data-cancel]').onclick = function () { if (busy || !F.AFF.leave()) return; closed(); at.innerHTML = ''; draw(); };
+      at.querySelector('[data-save]').onclick = function () { save(f, form.elements.label.value, form.elements.phone.value, pick.ids(), this); };
       form.scrollIntoView({ block: 'nearest' });
     }
     function save(f, label, phone, ids, button) {
+      if (busy) return;
       if (!ids.length) {
         if (!f.id) return say('أضف طالبًا واحدًا على الأقل إلى الأسرة', true);
         if (!confirm('حفظ أسرة بلا أبناء يحذفها نهائيًا مع اعتمادها ورابطها. هل تريد حذف «' + f.label + '»؟')) return;
       }
-      act(button, rpc('parents_save', { p_family: f.id || null, p_label: label, p_phone: latin(phone).trim(), p_students: ids }), ids.length ? 'اعتُمدت الأسرة.' : 'حُذفت الأسرة.');
+      var diff = G.conflicts(ids, byId, details);
+      if (diff.length && !confirm('يختلف بين هؤلاء الأبناء: ' + diff.join('، ') + '. تأكد أنهم من أسرة واحدة:\n' + ids.map(function (id) {
+        var s = byId[id] || F.AFF.student(id);
+        return '• ' + s.name + ' — ولي الأمر: ' + guardian(id) + ' — ' + (s.phone || 'بلا هاتف');
+      }).join('\n') + '\nهل تعتمدهم أسرة واحدة؟')) return;
+      var saving = rpc('parents_save', { p_family: f.id || null, p_label: label, p_phone: latin(phone).trim(), p_students: ids }).then(closed);
+      act(button, saving, ids.length ? 'اعتُمدت الأسرة.' : 'حُذفت الأسرة.');
     }
-    function act(button, promise, done) {
-      button.disabled = true;
-      return promise.then(function () { return load(typeof done === 'function' ? done() : done); }).catch(function (e) { button.disabled = false; say(message(e), true); });
+    // keepBatch: فتح الرابط أو نسخه لا يغيّر ما يُرسل. غيره يبدأ دفعة جديدة، وإلا تخطّت الإعادةُ الرابطَ الجديد أو الرقم المصحَّح
+    function act(button, promise, done, keepBatch) {
+      busy = button.disabled = true;
+      return promise.then(function () { if (!keepBatch) batch = null; return load(typeof done === 'function' ? done() : done); })
+        .then(function () { busy = false; })
+        .catch(function (e) { busy = button.disabled = false; say(message(e), true); });
     }
 
     function linkUrl(token) { return location.origin + location.pathname + '#/parents?k=' + token; }
@@ -254,7 +302,7 @@
     }
     // فتح واتساب أو نسخ الرابط: هنا وحده يُصدر الرابط
     function share(f, how, button) {
-      var ph = phoneKey(f.phone), wa = how === 'whatsapp';
+      var ph = G.linkPhone(f.phone), wa = how === 'whatsapp';
       if (wa && !ph) return say('لا يوجد رقم صالح لهذه الأسرة. عدّل الهاتف أو انسخ الرابط.', true);
       if (f.link_off && !confirm('رابط هذه الأسرة ملغى. هل تريد إصدار رابط جديد لها؟')) return;
       var tab = wa ? window.open('', '_blank') : null;   // يُفتح مع الضغطة نفسها وإلا منعه المتصفح
@@ -266,11 +314,12 @@
       }).catch(function (e) { if (tab) tab.close(); throw e; }), function () {
         if (tab) return 'فُتحت الرسالة في واتساب. اضغط إرسال هناك.';
         return (wa ? 'منع المتصفح فتح واتساب. ' : '') + (copied ? 'نُسخ الرابط.' : 'صدر الرابط.');
-      });
+      }, !f.link_off);
     }
 
     main.onclick = function (e) {
       var chip = e.target.closest('[data-view]'), a = e.target.closest('[data-act]');
+      if (busy) return;
       if (chip) { view = chip.dataset.view; shown = PAGE; return draw(); }
       if (e.target.closest('[data-more]')) { shown += PAGE; return drawList(); }
       if (e.target.closest('[data-send]')) return send();

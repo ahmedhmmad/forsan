@@ -184,3 +184,28 @@ test('رسائل غير الأسر تبقى بسبب الخدمة كما هو', 
   await a.call({ action: 'refresh', batch_ids: ['fg-other-123456'] });
   assert.equal(a.db[0].error, 'رقم مغلق');
 });
+
+test('أسرتان: كل رقم لا يصله إلا رمز أسرته وأسماء أبنائها، وكذلك عند إعادة الدفعة بعد فشل', async () => {
+  const families = [
+    { family_id: FAM(1), phone: '01012345678', names: ['سلمى علي'], student_ids: ['a1'], token: 'aa11'.repeat(16) },
+    { family_id: FAM(2), phone: '01098765432', names: ['نور حسن'], student_ids: ['a2'], token: 'bb22'.repeat(16) },
+  ];
+  const a = app({ families }), send = () => a.call(parents({ family_ids: [FAM(1), FAM(2)] }));
+  const own = (messages) => {
+    assert.equal(messages.length, 2);
+    for (const [i, f] of families.entries()) {
+      const mine = messages.filter((m) => m.phone === '+2' + f.phone), other = families[1 - i];
+      assert.equal(mine.length, 1);
+      assert.ok(mine[0].text.includes(`?k=${f.token}`) && mine[0].text.includes(f.names[0]));
+      assert.ok(!mine[0].text.includes(other.token) && !mine[0].text.includes(other.names[0]));
+    }
+  };
+  await send();
+  own(a.posts[0]);
+  a.db.find((r) => r.external_id === FAM(2)).status = 'failed';
+  await send();
+  own(a.posts[1]);
+  assert.deepEqual(a.posts[1].map((m) => m.externalId), [FAM(1), `${FAM(2)}-r2`]);
+  assert.equal(a.db.find((r) => r.external_id === `${FAM(2)}-r2`).phone, '+201098765432');
+  for (const f of families) assert.ok(!JSON.stringify(a.db).includes(f.token));
+});

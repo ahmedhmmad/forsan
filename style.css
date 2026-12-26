@@ -948,4 +948,5 @@ dialog.im-dlg { width: min(1180px, 97vw); }
 .gd-family, .gd-edit { margin-bottom: 14px; }
 .gd-family p { margin: 0 0 8px; }
 .gd-family ul { margin: 0 0 12px; padding-inline-start: 20px; }
+.gd-family li small, .gd-edit li small { display: block; }
 .gd-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
