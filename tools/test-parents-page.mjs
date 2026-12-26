@@ -67,7 +67,7 @@ test('بالرابط: استدعاء واحد بلا get، وبطاقة لكل �
   // الناقصة «—» ومعها مجموع المادة ونسبتها وتقديرها، والصفر يبقى صفرًا
   assert.match(h, /اللغة العربية<\/td><td><span class="num">0<\/span><\/td><td>—<\/td><td>—<\/td><td>—<\/td><td>—<\/td>/);
   assert.match(h, /أيام الغياب/);
-  assert.ok(h.includes('لم تُنشر الدرجات بعد'));
+  assert.ok(h.includes('لم تظهر الدرجات بعد'));
 });
 
 test('children فارغة: سطر واضح', async () => {

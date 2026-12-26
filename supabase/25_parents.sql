@@ -1,7 +1,7 @@
--- 25: أولياء الأمور: الأسر المعتمدة وروابطها، ونشر درجات كل فصل. شغّله بعد 17. يمكن إعادة تشغيله بأمان.
+-- 25: أولياء الأمور: الأسر المعتمدة وروابطها، وإظهار درجات كل فصل. شغّله بعد 17. يمكن إعادة تشغيله بأمان.
 -- يضيف جداول ودوال فقط، ولا يغيّر أي بيانات عند تشغيله ولا يحذف.
 -- الأسرة قائمة أبناء تعتمدها الإدارة: جدولان في public بلا وصول مباشر (كل شيء بالدوال، للمدير العام وحده) ويدخلان النسخة الاحتياطية.
--- ما يمنح الاطلاع (الاعتماد والنشر والروابط) ومحاولات الدخول في parents_private: لا يدخل النسخة،
+-- ما يمنح الاطلاع (الاعتماد وإظهار الدرجات والروابط) ومحاولات الدخول في parents_private: لا يدخل النسخة،
 -- لأن الاستعادة تدمج السجلات فقد تضم ابن أسرة إلى أخرى أو تعيد ما أُلغي. من زاد ابنًا لم يعتمده المدير فأسرته غير معتمدة.
 begin;
 
@@ -227,7 +227,7 @@ end $$;
 revoke all on function public.parents_send_list(uuid[]) from public, anon;
 grant execute on function public.parents_send_list(uuid[]) to authenticated;
 
--- ---------- نشر الدرجات (المدير العام) ----------
+-- ---------- إظهار الدرجات (المدير العام) ----------
 -- لكل فصل وشعبة في العام الحالي. subjects: المواد التي بدأ رصدها. missing: (النشطون × بنود الفصل × subjects) − المرصود.
 drop function if exists public.grades_publish_status();
 create or replace function public.grades_publish_status()
@@ -275,7 +275,7 @@ revoke all on function public.grades_publish(text, text[], boolean) from public,
 grant execute on function public.grades_publish(text, text[], boolean) to authenticated;
 
 -- ---------- ولي الأمر (بلا تسجيل دخول) ----------
--- ما يصله: أسماء الأبناء النشطين وشعبهم وغيابهم ودرجات الفصول المنشورة. بلا هاتف ولا رقم هوية ولا ملف.
+-- ما يصله: أسماء الأبناء النشطين وشعبهم وغيابهم ودرجات الفصول الظاهرة. بلا هاتف ولا رقم هوية ولا ملف.
 create or replace function parents_private.view(p_family uuid) returns jsonb language sql stable set search_path = '' as $$
   with y as (select parents_private.school_year() as year)
   select jsonb_build_object('year', y.year, 'children', coalesce((

@@ -1,4 +1,4 @@
-// شاشة «أولياء الأمور» للمدير العام (supabase/25_parents.sql): نشر درجات كل فصل، واعتماد الأسر وروابطها.
+// شاشة «أولياء الأمور» للمدير العام (supabase/25_parents.sql): إظهار درجات كل فصل لأولياء الأمور، واعتماد الأسر وروابطها.
 // الأسر المقترحة تُحسب هنا من ملفات الطلاب ولا تُحفظ إلا باعتمادها. الرابط يُطلب من الخادم عند الضغط فقط، لأن طلبه يلغي حالة «الرابط ملغى».
 (function () {
   var F = FG, esc = F.esc, G = F.GUARD = {};
@@ -89,15 +89,15 @@
   // مربع التأكيد يقصّ النص الطويل؛ الباقون موسومون في القائمة
   function names(list) { return list.slice(0, 20).join('، ') + (list.length > 20 ? '، و' + (list.length - 20) + ' غيرها موسومة في القائمة' : ''); }
 
-  // تأكيد النشر لشعبة، أو لـ«نشر الكل» (all). rows: صفوف grades_publish_status للفصل
+  // تأكيد إظهار الدرجات لشعبة، أو لـ«إظهار الكل» (all). rows: صفوف grades_publish_status للفصل
   G.publishQuestion = function (term, rows, name, all) {
     if (!all) {
       var x = rows[0];
-      return 'نشر درجات «' + term + '» لشعبة «' + name(x.section_id) + '»؟' +
+      return 'إظهار درجات «' + term + '» لأولياء الأمور لشعبة «' + name(x.section_id) + '»؟' +
         (!x.subjects ? '\nتنبيه: لم يبدأ الرصد في هذه الشعبة.' : x.missing ? ' الدرجات الناقصة: ' + x.missing + '.' : '');
     }
     var empty = rows.filter(function (x) { return !x.subjects; });
-    return 'نشر درجات «' + term + '» لكل الشعب غير المنشورة (' + rows.length + ')؟ مجموع الدرجات الناقصة: ' + rows.reduce(function (a, x) { return a + x.missing; }, 0) + '.' +
+    return 'إظهار درجات «' + term + '» لأولياء الأمور لكل الشعب المخفية (' + rows.length + ')؟ مجموع الدرجات الناقصة: ' + rows.reduce(function (a, x) { return a + x.missing; }, 0) + '.' +
       (empty.length ? '\nمنها شعب لم يبدأ الرصد فيها: ' + empty.length + ' (' + empty.map(function (x) { return name(x.section_id); }).join('، ') + ').' : '');
   };
 
@@ -109,7 +109,7 @@
   function fail(box, e) { if (box.isConnected) box.innerHTML = '<div class="card empty">' + esc(message(e)) + '</div>'; }
   var SAY = '<div class="af-say" id="af-say" role="status" hidden></div>';
 
-  // ---------- النشر ----------
+  // ---------- إظهار الدرجات ----------
   var TERMS = ['الفصل الدراسي الأول', 'الفصل الدراسي الثاني'];
   function publishTab(box) {
     var rows = [];
@@ -119,24 +119,24 @@
     function load(done) {
       return rpc('grades_publish_status').then(function (r) {
         if (!list.isConnected) return;
-        // الشعب التي لا طلاب نشطين فيها لا تظهر إلا إن كانت منشورة
+        // الشعب التي لا طلاب نشطين فيها لا تظهر إلا إن كانت درجاتها ظاهرة
         var used = {}; F.S.data.students.forEach(function (s) { if (s.status === 'نشط') used[s.sectionId] = 1; });
         rows = (r || []).filter(function (x) { return used[x.section_id] || x.published; });
         draw(); if (done) say(done);
       }).catch(function (e) { fail(list, e); });
     }
     function draw() {
-      list.innerHTML = '<div class="alert"><span>الدرجات محفوظة باسم الفصل دون العام. قبل نشر فصل في عام دراسي جديد خذ نسخة احتياطية من درجات العام السابق وامسحها، وإلا ظهرت لأولياء الأمور.</span></div>' +
+      list.innerHTML = '<div class="alert"><span>الدرجات محفوظة باسم الفصل دون العام. قبل إظهار درجات فصل في عام دراسي جديد خذ نسخة احتياطية من درجات العام السابق وامسحها، وإلا ظهرت لأولياء الأمور.</span></div>' +
         (rows.length ? '<p class="save-state">العام الدراسي <span class="num">' + esc(rows[0].year) + '</span>. «الناقص» درجات لم تُرصد في المواد التي بدأ رصدها.</p>' : '<div class="card empty">لا توجد شعب فيها طلاب نشطون.</div>') +
         TERMS.map(function (t, i) {
           var mine = rows.filter(function (x) { return x.term === t; });
           if (!mine.length) return '';
           var left = mine.some(function (x) { return !x.published; });
-          return '<div class="card"><h3>' + t + (left ? ' <button type="button" class="btn sm primary" data-all="' + i + '">نشر الكل</button>' : '') + '</h3>' +
+          return '<div class="card"><h3>' + t + (left ? ' <button type="button" class="btn sm primary" data-all="' + i + '">إظهار الكل</button>' : '') + '</h3>' +
             F.AFF.table(['الشعبة', 'الحالة', 'الناقص', ''], mine.map(function (x) {
-              return [esc(name(x.section_id)), x.published ? '<span class="tag green">منشورة</span>' : '<span class="tag gray">غير منشورة</span>',
+              return [esc(name(x.section_id)), x.published ? '<span class="tag green">ظاهرة</span>' : '<span class="tag gray">مخفية</span>',
                 !x.subjects ? '<span class="tag amber">لم يبدأ الرصد</span>' : x.missing ? '<span class="tag amber">' + F.n(x.missing) + '</span>' : F.n(0),
-                '<button type="button" class="btn sm' + (x.published ? ' danger' : '') + '" data-term="' + i + '" data-sec="' + esc(x.section_id) + '" data-on="' + (x.published ? '' : '1') + '">' + (x.published ? 'إلغاء النشر' : 'نشر') + '</button>'];
+                '<button type="button" class="btn sm' + (x.published ? ' danger' : '') + '" data-term="' + i + '" data-sec="' + esc(x.section_id) + '" data-on="' + (x.published ? '' : '1') + '">' + (x.published ? 'إخفاء الدرجات' : 'إظهار الدرجات') + '</button>'];
             })) + '</div>';
         }).join('');
     }
@@ -153,8 +153,8 @@
         var t = TERMS[one.dataset.term], id = one.dataset.sec, on = !!one.dataset.on;
         var row = rows.filter(function (x) { return x.term === t && x.section_id === id; })[0];
         var ask = on ? G.publishQuestion(t, [row], name)
-          : 'إلغاء نشر «' + t + '» لشعبة «' + name(id) + '»؟ تختفي درجاتها من صفحة ولي الأمر.';
-        if (confirm(ask)) publish(one, t, [id], on, on ? 'نُشرت الدرجات.' : 'أُلغي النشر.');
+          : 'إخفاء درجات «' + t + '» لشعبة «' + name(id) + '»؟ تختفي من صفحة ولي الأمر.';
+        if (confirm(ask)) publish(one, t, [id], on, on ? 'ظهرت الدرجات لأولياء الأمور.' : 'أُخفيت الدرجات.');
       }
     };
     load();
@@ -375,10 +375,10 @@
   }
 
   // ---------- الشاشة ----------
-  var TABS = [['publish', 'النشر', publishTab], ['families', 'الأسر', familiesTab]];
+  var TABS = [['publish', 'إظهار الدرجات', publishTab], ['families', 'الأسر', familiesTab]];
   F.register('guardians', function (app, q) {
     var tab = TABS.filter(function (t) { return t[0] === q.tab; })[0] || TABS[0];
-    app.innerHTML = '<div class="page-head"><div><h2>أولياء الأمور</h2><p>نشر الدرجات، واعتماد الأسر وروابطها</p></div></div>' +
+    app.innerHTML = '<div class="page-head"><div><h2>أولياء الأمور</h2><p>إظهار الدرجات، واعتماد الأسر وروابطها</p></div></div>' +
       (F.S.local ? '<div class="card empty">تحتاج هذه الصفحة الربط بـ Supabase.</div>' :
         '<div class="tabs no-print" role="tablist">' + TABS.map(function (t) { return '<a class="tab" role="tab" href="#/guardians?tab=' + t[0] + '" aria-selected="' + (t === tab) + '">' + t[1] + '</a>'; }).join('') + '</div><div data-tab></div>');
     if (!F.S.local) tab[2](app.querySelector('[data-tab]'));

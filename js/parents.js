@@ -39,7 +39,7 @@
   function childHtml(c) {
     return '<section class="card"><h3>' + esc(c.name) + (c.section ? ' <small>' + esc(c.section) + '</small>' : '') + '</h3>' +
       '<p>أيام الغياب منذ بداية العام: <b>' + num(c.absent) + '</b></p>' +
-      (c.terms.length ? c.terms.map(termHtml).join('') : '<p class="save-state">لم تُنشر الدرجات بعد</p>') + '</section>';
+      (c.terms.length ? c.terms.map(termHtml).join('') : '<p class="save-state">لم تظهر الدرجات بعد</p>') + '</section>';
   }
   // exit: بعد الدخول برقمي الهوية، فلا تبقى النتيجة على جهاز مشترك
   function show(box, view, exit) {
