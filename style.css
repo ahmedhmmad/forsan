@@ -943,3 +943,9 @@ dialog.im-dlg { width: min(1180px, 97vw); }
 .pa-page h4 { margin: 14px 0 8px; } .pa-page .table-wrap { box-shadow: none; } .pa-page table.t td { white-space: nowrap; } .pa-avg { margin: 10px 0 0; }
 /* عمود المادة يبقى ظاهرًا أثناء التمرير */
 .pa-page table.t td:first-child, .pa-page table.t th:first-child { position: sticky; inset-inline-start: 0; z-index: 1; } .pa-page table.t td:first-child { background: #fff; font-weight: 600; color: var(--head); }
+
+/* ===== أولياء الأمور ===== */
+.gd-family, .gd-edit { margin-bottom: 14px; }
+.gd-family p { margin: 0 0 8px; }
+.gd-family ul { margin: 0 0 12px; padding-inline-start: 20px; }
+.gd-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
