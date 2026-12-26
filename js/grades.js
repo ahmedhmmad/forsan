@@ -9,7 +9,7 @@
   // محلي: يُحفظ في localStorage. سحابي (Supabase): الجداول grade_items و grades، والصلاحيات تفرضها RLS (supabase/03_grades.sql).
   function cloud() { return !!F.S.sb; }
   function loadLocal() { try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.items) return s; } catch (e) { /* تالف: نبدأ من جديد */ } return { v: 2, items: [], scores: {} }; }
-  var store = null, itemsReady = null, loadedSections = {}, pending = {}, flushing = false;
+  var store = null, itemsReady = null, loadedSections = {}, pending = {}, flushing = false, edits = 0;
   // رصد كل الشعب، أو الشعبة والمادة المكلّف بها فقط
   function canWrite() { return F.has('grades.enter') || F.S.assign.some(function (a) { return a.section_id === sel.section && a.subject === sel.subject; }); }
   function canConfig() { return F.has('grades.config'); }
@@ -25,22 +25,29 @@
       });
     })(0);
   }
+  function fetchItems() {
+    return F.S.sb.from('grade_items').select('*').order('term').order('sort').then(function (r) {
+      if (r.error) throw new Error(r.error.message);
+      return r.data.map(function (x) { return { id: x.id, term: x.term, name: x.name, max: Number(x.max_score), sort: x.sort }; });
+    });
+  }
   function ensureItems() {
     if (itemsReady) return itemsReady;
     if (!cloud()) { store = loadLocal(); return (itemsReady = Promise.resolve()); }
     store = { v: 2, items: [], scores: {} };
-    return (itemsReady = F.S.sb.from('grade_items').select('*').order('term').order('sort').then(function (r) {
-      if (r.error) { itemsReady = null; throw new Error(r.error.message); }
-      store.items = r.data.map(function (x) { return { id: x.id, term: x.term, name: x.name, max: Number(x.max_score), sort: x.sort }; });
-    }));
+    return (itemsReady = fetchItems().then(function (items) { store.items = items; }, function (e) { itemsReady = null; throw e; }));
+  }
+  function fetchScores(section) {
+    var ids = F.S.data.students.filter(function (x) { return x.sectionId === section; }).map(function (x) { return x.id; });
+    if (!ids.length) return Promise.resolve([]);
+    return fetchAll(function () { return F.S.sb.from('grades').select('item_id,student_id,subject,score').in('student_id', ids).order('item_id').order('student_id').order('subject'); });
+  }
+  function mergeScores(section, rows) {
+    rows.forEach(function (g) { var k = section + '|' + g.subject, bk = store.scores[k] || (store.scores[k] = {}), m = bk[g.item_id] || (bk[g.item_id] = {}); m[g.student_id] = Number(g.score); });
   }
   function ensureScores(section) {
     if (!cloud() || loadedSections[section]) return loadedSections[section] || Promise.resolve();
-    var ids = F.S.data.students.filter(function (x) { return x.sectionId === section; }).map(function (x) { return x.id; });
-    if (!ids.length) return Promise.resolve();
-    return (loadedSections[section] = fetchAll(function () { return F.S.sb.from('grades').select('item_id,student_id,subject,score').in('student_id', ids).order('item_id').order('student_id').order('subject'); }).then(function (rows) {
-      rows.forEach(function (g) { var k = section + '|' + g.subject, bk = store.scores[k] || (store.scores[k] = {}), m = bk[g.item_id] || (bk[g.item_id] = {}); m[g.student_id] = Number(g.score); });
-    }).catch(function (e) { delete loadedSections[section]; throw e; }));
+    return (loadedSections[section] = fetchScores(section).then(function (rows) { mergeScores(section, rows); }).catch(function (e) { delete loadedSections[section]; throw e; }));
   }
   // كتابة الدرجات إلى Supabase على دفعات (بعد توقف الكتابة 0.6 ثانية)
   function flush() {
@@ -60,6 +67,22 @@
       Object.keys(batch).forEach(function (k) { if (!(k in pending)) pending[k] = batch[k]; });
       status('تعذّر الحفظ: ' + e.message, 'bad');
     }).then(function () { flushing = false; if (Object.keys(pending).length && !/تعذّر/.test((F.el('save-state') || {}).textContent || '')) saveSoon(); }));
+  }
+  function unsaved() { return !!flushing || Object.keys(pending).length > 0; }
+  // لكشف الطالب: يحفظ المعلّق ثم يعيد قراءة البنود ودرجات الشعبة من القاعدة.
+  // false إن بقي شيء بلا حفظ: لا تُمسّ الذاكرة حتى لا تضيع قيمة مكتوبة. والاستبدال دفعة واحدة بعد وصول الجديد، فلا تبقى درجة محذوفة.
+  function refreshSection(section) {
+    return flush().then(flush).then(function () { return loadedSections[section]; }).catch(function () { /* تحميل سابق فشل */ }).then(function () {
+      if (unsaved()) return false;
+      var mark = edits;
+      return Promise.all([fetchItems(), fetchScores(section)]).then(function (r) {
+        if (unsaved() || edits !== mark) return false;
+        store.items = r[0];
+        Object.keys(store.scores).forEach(function (k) { if (k.indexOf(section + '|') === 0) delete store.scores[k]; });
+        mergeScores(section, r[1]); loadedSections[section] = Promise.resolve();
+        return true;
+      });
+    });
   }
   window.addEventListener('pagehide', function () { if (cloud()) flush(); });
   // قبل تبديل الدور: ما كُتب أثناء حفظ جارٍ يُحفظ بعده
@@ -150,7 +173,7 @@
       t.classList.remove('bad');
       var bk = bucket(true), m = bk[it.id] || (bk[it.id] = {});
       if (v === null) delete m[t.dataset.stu]; else m[t.dataset.stu] = v;
-      if (cloud()) pending[it.id + '|' + t.dataset.stu + '|' + sel.subject] = { item_id: it.id, student_id: t.dataset.stu, subject: sel.subject, score: v };
+      if (cloud()) { edits++; pending[it.id + '|' + t.dataset.stu + '|' + sel.subject] = { item_id: it.id, student_id: t.dataset.stu, subject: sel.subject, score: v }; }
       saveSoon(); updateRow(items, bk, stu.find(function (s) { return s.id === t.dataset.stu; })); updateFoot(items, bk, stu);
     };
     box.onkeydown = function (e) {
@@ -238,7 +261,17 @@
       (absent ? '<p class="rc-absent">أيام الغياب منذ بداية العام: <b class="num">' + (absent[stu.id] || 0) + '</b></p>' : '') +
       '<div class="rc-sign"><span>مربي الصف</span><span>مدير المركز</span></div></section>';
   }
-  function renderCard(box, absent) {
+  var UNSAVED = 'لم تُحفظ بعض الدرجات المرصودة بعد، فلا يُطبع الكشف. تأكد من الاتصال بالإنترنت وانتظر اكتمال الحفظ ثم أعد المحاولة.';
+  // { ok, absent }؛ ok = false: في الرصد ما لم يُحفظ. في السحابة يُقرأ من القاعدة في كل مرة، لا من الذاكرة.
+  function loadCard() {
+    return (cloud() ? refreshSection(sel.section) : Promise.resolve(true)).then(function (ok) {
+      return ok ? loadAbsent().then(function (absent) { return { ok: true, absent: absent }; }) : { ok: false };
+    });
+  }
+  // يرسم المعاينة، ويعيد دالة الطباعة (أو لا شيء إن لم يوجد ما يُطبع). current(): ما زال المستخدم على هذا العرض
+  function renderCard(box, card, current) {
+    if (!card.ok) { box.innerHTML = '<div class="card empty">' + UNSAVED + '</div>'; return; }
+    var absent = card.absent;
     var items = termItems(sel.term), stu = roster(), sec = F.S.data.secById[sel.section];
     if (!items.length) { box.innerHTML = '<div class="card empty">لم تُعدّ بنود الدرجات لـ«' + esc(sel.term) + '» بعد.</div>'; return; }
     if (!stu.length) { box.innerHTML = '<div class="card empty">لا يوجد طلاب نشطون في هذه الشعبة</div>'; return; }
@@ -249,15 +282,26 @@
     function sheets(list, tableCls) { return list.map(function (c) { return cardHtml(c.stu, c.res, sec, absent, tableCls); }).join(''); }
     box.innerHTML = '<div class="filters no-print" style="margin-bottom:12px"><label class="field grow"><span>الطالب</span><select id="c-student"><option value="">كل طلاب الشعبة</option>' +
       stu.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === sel.student ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') +
-      '</select></label><span class="actions" style="margin-inline-start:auto"><button class="btn primary" id="c-print">طباعة / حفظ PDF</button></span></div><div class="rc-preview" id="c-preview"></div>';
+      '</select></label><span class="actions" style="margin-inline-start:auto"><button class="btn primary" id="c-print">طباعة / حفظ PDF</button></span></div><div class="rc-preview no-print" id="c-preview"></div>';
     function preview() { F.el('c-preview').innerHTML = sheets(chosen(), 't'); }
     F.el('c-student').onchange = function (e) { sel.student = e.target.value; preview(); };
-    F.el('c-print').onclick = function () {
+    function print() {
       var list = chosen(), missing = list.reduce(function (a, c) { return a + c.res.missing; }, 0);
       if (missing > 0 && !confirm('درجات ناقصة: ' + missing + '. ستظهر المواد الناقصة «—». هل تريد الطباعة؟')) return;
       F.printReport('', sheets(list, 'pr-t'), { cls: 'rc-sheet', file: 'كشف درجات ' + (sel.student ? list[0].stu.name : sec.name) });
+    }
+    F.el('c-print').onclick = function () {
+      if (!cloud()) return print();
+      var btn = F.el('c-print'); btn.disabled = true;
+      // قد صُحّحت درجة منذ فُتح التبويب: تُقرأ من جديد قبل الطباعة
+      loadCard().then(function (fresh) {
+        if (!current()) return;
+        var go = renderCard(box, fresh, current);
+        if (!fresh.ok) alert(UNSAVED); else if (go) go();
+      }).catch(function (e) { btn.disabled = false; alert('تعذّر تحديث الدرجات: ' + e.message); });
     };
     preview();
+    return print;
   }
 
   // ---------- الأوائل ----------
@@ -613,9 +657,9 @@
       document.querySelectorAll('.tab').forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === sel.tab)); });
       var box = F.el('g-box'); box.onclick = box.oninput = box.onchange = box.onkeydown = null;
       box.innerHTML = '<div class="loading">جارٍ التحميل…</div>';
-      ensureItems().then(function () { return sel.tab === 'config' || sel.tab === 'status' ? null : sel.tab === 'top' ? Promise.all(topScopeSections(sections).map(function (x) { return ensureScores(x.id); })) : ensureScores(sel.section); }).then(function () { return sel.tab === 'card' && mine === token ? loadAbsent() : null; }).then(function (absent) {
+      ensureItems().then(function () { return sel.tab === 'config' || sel.tab === 'status' || (sel.tab === 'card' && cloud()) ? null : sel.tab === 'top' ? Promise.all(topScopeSections(sections).map(function (x) { return ensureScores(x.id); })) : ensureScores(sel.section); }).then(function () { return sel.tab === 'card' && mine === token ? loadCard() : null; }).then(function (card) {
         if (mine !== token) return;   // اختار المستخدم شيئًا آخر أثناء التحميل
-        if (sel.tab === 'entry') renderEntry(box); else if (sel.tab === 'summary') renderSummary(box); else if (sel.tab === 'card') renderCard(box, absent); else if (sel.tab === 'top') renderTop(box, sections); else if (sel.tab === 'status') renderStatus(box); else { renderConfig(box); wireConfig(box); }
+        if (sel.tab === 'entry') renderEntry(box); else if (sel.tab === 'summary') renderSummary(box); else if (sel.tab === 'card') renderCard(box, card, function () { return mine === token && box.isConnected; }); else if (sel.tab === 'top') renderTop(box, sections); else if (sel.tab === 'status') renderStatus(box); else { renderConfig(box); wireConfig(box); }
       }).catch(fail);
     }
     app.innerHTML = '<div class="page-head"><div><h2>الدرجات</h2><p>' + (teacher ? 'رصد درجات شعبك ومواد تدريسك' : 'رصد درجات الطلاب وكشف الصف وإعداد البنود') + ' — العام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
