@@ -78,7 +78,7 @@
     var k = sel.section + '|' + sel.subject;
     return store.scores[k] || (create ? (store.scores[k] = {}) : {});
   }
-  function label(p) { return p >= 90 ? ['ممتاز', 'green'] : p >= 80 ? ['جيد جدًا', 'green'] : p >= 65 ? ['جيد', ''] : p >= 50 ? ['مقبول', 'amber'] : ['راسب', 'red']; }
+  var label = F.RC.label;
   function toNum(v) {
     v = String(v).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace('٫', '.').replace(',', '.').trim();
     if (v === '') return null;
