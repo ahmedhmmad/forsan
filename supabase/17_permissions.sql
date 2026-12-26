@@ -48,8 +48,11 @@ language sql immutable set search_path = '' as $$
     (27, 'staff.attendance', '{staff.view,staff.att_view}'),
     (28, 'leave.own', '{}'),
     (29, 'leave.approve', '{staff.view}'),
-    (30, 'forms.view', '{students.view}'),
-    (31, 'forms.issue', '{students.view,forms.view}')
+    (30, 'psych.view', '{students.view}'),
+    (31, 'psych.write', '{students.view,psych.view}'),
+    (32, 'psych.approve', '{students.view,psych.view}'),
+    (33, 'forms.view', '{students.view}'),
+    (34, 'forms.issue', '{students.view,forms.view}')
 $$;
 revoke all on function public.perm_catalog() from public, anon, authenticated;
 
@@ -66,8 +69,8 @@ create table if not exists public.user_groups (
   updated_at timestamptz not null default now()
 );
 insert into public.user_groups (key, name, builtin, sort, perms) values
-  ('manager', 'مدير', true, 1, '{students.view,students.file,affairs.view,staff.view,staff.private,grades.view,reports.view,supervision.view,supervision.approve,staff.att_view,leave.approve,forms.view,forms.issue}'),
-  ('supervisor', 'مشرف تربوي', true, 2, '{students.view,affairs.view,staff.view,supervision.view,supervision.write}'),
+  ('manager', 'مدير', true, 1, '{students.view,students.file,affairs.view,staff.view,staff.private,grades.view,reports.view,supervision.view,supervision.approve,staff.att_view,leave.approve,psych.view,psych.approve,forms.view,forms.issue}'),
+  ('supervisor', 'مشرف تربوي', true, 2, '{students.view,affairs.view,staff.view,supervision.view,supervision.write,psych.view,psych.write}'),
   ('registrar', 'سكرتارية', true, 3, '{students.view,affairs.view,affairs.attendance,affairs.leaves,affairs.permits,affairs.discipline,affairs.messages,staff.view,staff.att_view,staff.attendance,forms.view,forms.issue}'),
   ('teacher', 'معلم', true, 4, '{grades.own,supervision.own,leave.own}')
 on conflict (key) do nothing;
@@ -703,5 +706,57 @@ do $$ begin
       using ((select public.has_perm('forms.issue'))) with check ((select public.has_perm('forms.issue')));
   end if;
 end $$;
+
+-- ---------- الدعم النفسي (الجداول في 23_psych_support.sql؛ بعد تشغيله يُعاد تشغيل هذا الملف) ----------
+-- الاستشارات والمتابعة: يكتبها من له psych.write. الجلسات والحصص: يعدّلها ما دامت مسودة، ثم تنتقل بالدالة أدناه.
+do $$ declare t text; extra text; begin
+  if to_regclass('public.psych_sessions') is not null then
+    foreach t in array array['psych_consultations', 'psych_followups', 'psych_sessions', 'psych_groups'] loop
+      extra := case when t in ('psych_sessions', 'psych_groups') then $q$ and status = 'draft'$q$ else '' end;
+      execute format('drop policy if exists %I on public.%I', t || '_read', t);
+      execute format('create policy %I on public.%I for select to authenticated using ((select public.has_perm(''psych.view'')))', t || '_read', t);
+      execute format('drop policy if exists %I on public.%I', t || '_insert', t);
+      execute format('create policy %I on public.%I for insert to authenticated with check ((select public.has_perm(''psych.write'')))', t || '_insert', t);
+      execute format('drop policy if exists %I on public.%I', t || '_update', t);
+      execute format('create policy %I on public.%I for update to authenticated using ((select public.has_perm(''psych.write''))%s) with check ((select public.has_perm(''psych.write''))%s)', t || '_update', t, extra, extra);
+      execute format('drop policy if exists %I on public.%I', t || '_delete', t);
+      execute format('create policy %I on public.%I for delete to authenticated using ((select public.has_perm(''psych.write''))%s)', t || '_delete', t, extra);
+    end loop;
+  end if;
+end $$;
+
+-- draft ← review (من يكتب) ← approved (من يعتمد). الإعادة إلى draft لمن يعتمد وحده، بملاحظة.
+-- p_seen: قيمة updated_at للنسخة المفتوحة؛ إن تغيّر السجل بعدها يُرفض.
+create or replace function public.set_psych_status(p_kind text, p_id uuid, p_to text, p_note text, p_seen timestamptz) returns void
+language plpgsql security definer set search_path = '' as $$
+declare t text; cur text; at timestamptz; note text := left(btrim(coalesce(p_note, '')), 1000);
+  boss boolean := public.has_perm('psych.approve'); writer boolean := public.has_perm('psych.write');
+begin
+  if not (boss or writer) then raise insufficient_privilege; end if;
+  t := case p_kind when 'session' then 'psych_sessions' when 'group' then 'psych_groups' end;
+  if t is null then raise exception 'نوع سجل غير معروف'; end if;
+  if not exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = t and policyname = t || '_read') then
+    raise exception 'الدعم النفسي لم يُجهَّز بعد: أعد تشغيل 17_permissions.sql بعد 23_psych_support.sql، ثم حدّث الصفحة.';
+  end if;
+  execute format('select status, updated_at from public.%I where id = $1 for update', t) into cur, at using p_id;
+  if cur is null then raise exception 'السجل لم يعد موجودًا'; end if;
+  if at is distinct from p_seen then raise exception 'تغيّر السجل بعد أن فتحته. راجع النسخة الأخيرة ثم أعد المحاولة.'; end if;
+
+  if cur = 'draft' and p_to = 'review' then
+    if not writer then raise insufficient_privilege; end if;
+    execute format('update public.%I set status = ''review'', sent_by = public.my_display_name() where id = $1', t) using p_id;
+  elsif cur = 'review' and p_to = 'approved' then
+    if not boss then raise insufficient_privilege; end if;
+    execute format('update public.%I set status = ''approved'', approver_note = $2, approved_by = public.my_display_name(), approved_at = now() where id = $1', t) using p_id, note;
+  elsif cur in ('review', 'approved') and p_to = 'draft' then
+    if not boss then raise insufficient_privilege; end if;
+    if note = '' then raise exception 'اكتب ملاحظة تبيّن المطلوب تعديله'; end if;
+    execute format('update public.%I set status = ''draft'', approver_note = $2, approved_by = '''', approved_at = null where id = $1', t) using p_id, note;
+  else
+    raise exception 'لا يمكن نقل السجل إلى هذه المرحلة';
+  end if;
+end $$;
+revoke all on function public.set_psych_status(text, uuid, text, text, timestamptz) from public, anon;
+grant execute on function public.set_psych_status(text, uuid, text, text, timestamptz) to authenticated;
 
 commit;
