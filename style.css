@@ -281,6 +281,19 @@ table.g tfoot td { background: #F2F8FC; font-weight: 700; color: var(--head); bo
 table.t tfoot td { background: #F2F8FC; font-weight: 700; color: var(--head); border-top: 2px solid var(--line); padding: 10px 14px; }
 table.g td.nm { min-width: 230px; white-space: nowrap; }
 
+/* ===== كشف الطالب: المعاينة على الشاشة، وصفحة لكل طالب في المطبوع (.rc-sheet) ===== */
+.rc-preview .rc-page { max-width: 760px; margin: 0 auto 16px; padding: 18px 20px; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+.rc-title { text-align: center; font-size: 22px; margin: 10px 0 2px; color: var(--head); }
+.rc-term { text-align: center; color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+.rc-who { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; margin: 0 0 10px; font-size: 14px; }
+.rc-page table { width: 100%; }
+.rc-page td:not(:first-child) { text-align: center; }
+.rc-avg { font-size: 15px; margin: 12px 0 4px; }
+.rc-absent { margin: 4px 0; }
+.rc-sign { display: flex; justify-content: space-between; padding: 0 12mm; margin: 14mm 0 10mm; font-weight: 700; break-inside: avoid; }
+.rc-sheet .pr-title:empty { display: none; }
+.rc-sheet .rc-page + .rc-page { break-before: page; }
+
 /* ===== الدخول والمستخدمون ===== */
 body.auth-mode #side, body.auth-mode #side-scrim, body.auth-mode .menu-btn, body.auth-mode .mast-meta { display: none; }
 .card.login { max-width: 440px; margin: 28px auto 0; display: flex; flex-direction: column; gap: 14px; }

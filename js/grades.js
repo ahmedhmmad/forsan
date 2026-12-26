@@ -1,9 +1,9 @@
-// شاشة الدرجات: رصد الدرجات، كشف الصف، وإعداد الدرجات (بنود كل فصل ودرجتها) على نمط موقع الركيزة.
+// شاشة الدرجات: رصد الدرجات، كشف الصف، كشف الطالب المطبوع، وإعداد الدرجات (بنود كل فصل ودرجتها) على نمط موقع الركيزة.
 // بنود الدرجات تُعدّ مرة لكل فصل دراسي وتنطبق على كل الشعب والمواد؛ والمعلم/الإدارة يرصد الدرجة لكل طالب في كل مادة.
 // التخزين: محلي (localStorage) عند عدم ضبط Supabase، وإلا جداول grade_items و grades بصلاحيات RLS.
 (function () {
   var F = FG, esc = F.esc, n = F.n, KEY = 'fursan.grades.v2';
-  var sel = { section: '', term: '', subject: '', tab: 'entry', topScope: 'section', topSubject: '', topN: 10 };
+  var sel = { section: '', term: '', subject: '', tab: 'entry', topScope: 'section', topSubject: '', topN: 10, student: '' };
 
   // store (في الذاكرة) = { items:[{id,term,name,max,sort}], scores:{ 'sectionId|subject': { itemId: { studentId: number } } } }
   // محلي: يُحفظ في localStorage. سحابي (Supabase): الجداول grade_items و grades، والصلاحيات تفرضها RLS (supabase/03_grades.sql).
@@ -195,6 +195,69 @@
     function sheetRows() { return [['الطالب'].concat(subjects, ['المعدل %'])].concat(rows.map(function (r) { return r.csv; })); }
     F.el('s-xlsx').onclick = function () { F.exportXlsx('class-sheet-' + sec.name, 'كشف درجات ' + sec.name, sheetRows()); };
     F.el('s-pdf').onclick = function () { F.exportPdf('كشف درجات ' + sec.name, sheetRows()); };
+  }
+
+  // ---------- كشف الطالب ----------
+  // أيام الغياب منذ أول أغسطس: { studentId: n }، أو null إن لم تُقرأ (وضع محلي، أو بلا صلاحية affairs.view، أو خطأ) فيُحذف السطر.
+  // تُفحص الصلاحية هنا لأن RLS تُرجع صفوفًا فارغة لا خطأ، فيظهر الغياب صفرًا.
+  function loadAbsent() {
+    var ids = roster().map(function (s) { return s.id; });
+    if (!cloud() || !F.has('affairs.view') || !ids.length) return Promise.resolve(null);
+    var from = String(F.CFG.SCHOOL_YEAR).slice(0, 4) + '-08-01';
+    return fetchAll(function () { return F.S.sb.from('attendance_view').select('student_id').eq('status', 'absent').gte('day', from).in('student_id', ids).order('student_id').order('day'); }).then(function (rows) {
+      var m = {}; ids.forEach(function (id) { m[id] = 0; });
+      rows.forEach(function (r) { m[r.student_id]++; });
+      return m;
+    }).catch(function (e) { if (window.console) console.error(e); return null; });
+  }
+  // مواد الكشف كما في صفحة ولي الأمر: كل مادة فيها درجة في هذا الفصل لأحد طلاب الشعبة النشطين (ومنهم الطالب نفسه)
+  function cardSubjects(items, stu) {
+    var prefix = sel.section + '|';
+    return Object.keys(store.scores).filter(function (k) {
+      var b = store.scores[k];
+      return k.indexOf(prefix) === 0 && items.some(function (it) { return b[it.id] && stu.some(function (s) { return typeof b[it.id][s.id] === 'number'; }); });
+    }).map(function (k) { return k.slice(prefix.length); });
+  }
+  function cardData(items, subjects, stu) {
+    return F.RC.compute(items, subjects.map(function (sub) {
+      var b = store.scores[sel.section + '|' + sub] || {}, scores = {};
+      items.forEach(function (it) { var v = (b[it.id] || {})[stu.id]; if (typeof v === 'number') scores[it.id] = v; });
+      return { subject: sub, scores: scores };
+    }), F.CFG.SUBJECTS);
+  }
+  function cardHtml(stu, res, sec, absent, tableCls) {
+    function num(v) { return v === null ? '—' : '<span class="num">' + fmt(v) + '</span>'; }
+    function pct(v) { return v === null ? '—' : '<span class="num">' + fmt(v) + '%</span>'; }
+    return '<section class="rc-page"><h2 class="rc-title">كشف درجات الطالب</h2>' +
+      '<p class="rc-term">' + esc(sel.term + ' · العام الدراسي ' + F.CFG.SCHOOL_YEAR) + '</p>' +
+      '<div class="rc-who"><span>الاسم: <b>' + esc(stu.name) + '</b></span><span>الشعبة: <b>' + esc(sec.name) + '</b></span></div>' +
+      '<table class="' + tableCls + '"><thead><tr><th>المادة</th><th>المجموع</th><th>من</th><th>النسبة</th><th>التقدير</th></tr></thead><tbody>' +
+      res.rows.map(function (r) { return '<tr><td>' + esc(r.subject) + '</td><td>' + num(r.total) + '</td><td>' + num(r.max) + '</td><td>' + pct(r.pct) + '</td><td>' + (r.label ? r.label[0] : '—') + '</td></tr>'; }).join('') +
+      '</tbody></table>' +
+      '<p class="rc-avg">المعدل العام: <b>' + pct(res.avg) + '</b>' + (res.avgLabel ? ' — ' + res.avgLabel[0] : '') + '</p>' +
+      (absent ? '<p class="rc-absent">أيام الغياب منذ بداية العام: <b class="num">' + (absent[stu.id] || 0) + '</b></p>' : '') +
+      '<div class="rc-sign"><span>مربي الصف</span><span>مدير المركز</span></div></section>';
+  }
+  function renderCard(box, absent) {
+    var items = termItems(sel.term), stu = roster(), sec = F.S.data.secById[sel.section];
+    if (!items.length) { box.innerHTML = '<div class="card empty">لم تُعدّ بنود الدرجات لـ«' + esc(sel.term) + '» بعد.</div>'; return; }
+    if (!stu.length) { box.innerHTML = '<div class="card empty">لا يوجد طلاب نشطون في هذه الشعبة</div>'; return; }
+    var subjects = cardSubjects(items, stu);
+    if (!subjects.length) { box.innerHTML = '<div class="card empty">لا توجد درجات مرصودة في هذه الشعبة لـ«' + esc(sel.term) + '» بعد.</div>'; return; }
+    if (!stu.some(function (s) { return s.id === sel.student; })) sel.student = '';
+    function chosen() { return stu.filter(function (s) { return !sel.student || s.id === sel.student; }).map(function (s) { return { stu: s, res: cardData(items, subjects, s) }; }); }
+    function sheets(list, tableCls) { return list.map(function (c) { return cardHtml(c.stu, c.res, sec, absent, tableCls); }).join(''); }
+    box.innerHTML = '<div class="filters no-print" style="margin-bottom:12px"><label class="field grow"><span>الطالب</span><select id="c-student"><option value="">كل طلاب الشعبة</option>' +
+      stu.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === sel.student ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') +
+      '</select></label><span class="actions" style="margin-inline-start:auto"><button class="btn primary" id="c-print">طباعة / حفظ PDF</button></span></div><div class="rc-preview" id="c-preview"></div>';
+    function preview() { F.el('c-preview').innerHTML = sheets(chosen(), 't'); }
+    F.el('c-student').onchange = function (e) { sel.student = e.target.value; preview(); };
+    F.el('c-print').onclick = function () {
+      var list = chosen(), missing = list.reduce(function (a, c) { return a + c.res.missing; }, 0);
+      if (missing > 0 && !confirm('درجات ناقصة: ' + missing + '. ستظهر المواد الناقصة «—». هل تريد الطباعة؟')) return;
+      F.printReport('', sheets(list, 'pr-t'), { cls: 'rc-sheet', file: 'كشف درجات ' + (sel.student ? list[0].stu.name : sec.name) });
+    };
+    preview();
   }
 
   // ---------- الأوائل ----------
@@ -550,9 +613,9 @@
       document.querySelectorAll('.tab').forEach(function (t) { t.setAttribute('aria-selected', String(t.dataset.tab === sel.tab)); });
       var box = F.el('g-box'); box.onclick = box.oninput = box.onchange = box.onkeydown = null;
       box.innerHTML = '<div class="loading">جارٍ التحميل…</div>';
-      ensureItems().then(function () { return sel.tab === 'config' || sel.tab === 'status' ? null : sel.tab === 'top' ? Promise.all(topScopeSections(sections).map(function (x) { return ensureScores(x.id); })) : ensureScores(sel.section); }).then(function () {
+      ensureItems().then(function () { return sel.tab === 'config' || sel.tab === 'status' ? null : sel.tab === 'top' ? Promise.all(topScopeSections(sections).map(function (x) { return ensureScores(x.id); })) : ensureScores(sel.section); }).then(function () { return sel.tab === 'card' && mine === token ? loadAbsent() : null; }).then(function (absent) {
         if (mine !== token) return;   // اختار المستخدم شيئًا آخر أثناء التحميل
-        if (sel.tab === 'entry') renderEntry(box); else if (sel.tab === 'summary') renderSummary(box); else if (sel.tab === 'top') renderTop(box, sections); else if (sel.tab === 'status') renderStatus(box); else { renderConfig(box); wireConfig(box); }
+        if (sel.tab === 'entry') renderEntry(box); else if (sel.tab === 'summary') renderSummary(box); else if (sel.tab === 'card') renderCard(box, absent); else if (sel.tab === 'top') renderTop(box, sections); else if (sel.tab === 'status') renderStatus(box); else { renderConfig(box); wireConfig(box); }
       }).catch(fail);
     }
     app.innerHTML = '<div class="page-head"><div><h2>الدرجات</h2><p>' + (teacher ? 'رصد درجات شعبك ومواد تدريسك' : 'رصد درجات الطلاب وكشف الصف وإعداد البنود') + ' — العام الدراسي ' + esc(F.CFG.SCHOOL_YEAR) + '</p></div></div>' +
@@ -561,7 +624,7 @@
         '<label class="field" id="g-section-field"><span>الشعبة</span><select id="g-section">' + sections.map(function (s) { return opt(s.id, s.name, sel.section); }).join('') + '</select></label>' +
         '<label class="field" id="g-subject-field"><span>المادة</span><select id="g-subject"></select></label>' +
       '</div>' +
-      '<div class="tabs no-print" role="tablist"><button class="tab" role="tab" data-tab="entry">رصد الدرجات</button>' + (teacher ? '' : '<button class="tab" role="tab" data-tab="summary">كشف الصف</button><button class="tab" role="tab" data-tab="top">الأوائل</button><button class="tab" role="tab" data-tab="config">إعداد الدرجات</button><button class="tab" role="tab" data-tab="status">متابعة الرصد</button>') + '</div>' +
+      '<div class="tabs no-print" role="tablist"><button class="tab" role="tab" data-tab="entry">رصد الدرجات</button>' + (teacher ? '' : '<button class="tab" role="tab" data-tab="summary">كشف الصف</button><button class="tab" role="tab" data-tab="card">كشف الطالب</button><button class="tab" role="tab" data-tab="top">الأوائل</button><button class="tab" role="tab" data-tab="config">إعداد الدرجات</button><button class="tab" role="tab" data-tab="status">متابعة الرصد</button>') + '</div>' +
       '<div id="g-box"></div>';
     F.el('g-section').onchange = function (e) { sel.section = e.target.value; draw(); };
     F.el('g-term').onchange = function (e) { sel.term = e.target.value; draw(); };
