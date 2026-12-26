@@ -106,9 +106,24 @@ begin
         -- ما لا يحمل اسمًا: صاحب التكليف، أو اسم الأسرة (أو هاتفها)
         audit_private.name_of((coalesce(l.new_data, l.old_data) ->> 'user_id')::uuid),
         (select coalesce(nullif(f.label, ''), f.phone) from public.parent_families f where f.id::text = l.row_key ->> 'family_id'),
+        -- ثم اسم السجل نفسه من مفتاحه (صاحب الحساب، الشعبة، المجموعة…)، وإن حُذف فمن سطر حذفه، وإلا المفتاح
+        case l.table_name
+          when 'profiles' then audit_private.name_of((l.row_key ->> 'id')::uuid)
+          when 'sections' then (select x.name from public.sections x where x.id = l.row_key ->> 'id')
+          when 'grade_items' then (select x.name from public.grade_items x where x.id::text = l.row_key ->> 'id')
+          when 'user_groups' then (select x.name from public.user_groups x where x.key = l.row_key ->> 'key')
+          when 'wa_templates' then (select x.title from public.wa_templates x where x.key = l.row_key ->> 'key')
+          when 'wa_messages' then (select nullif(x.names, '') from public.wa_messages x where x.id::text = l.row_key ->> 'id')
+          when 'parent_families' then (select coalesce(nullif(x.label, ''), x.phone) from public.parent_families x where x.id::text = l.row_key ->> 'id')
+        end,
+        case when l.table_name in ('profiles', 'sections', 'grade_items', 'user_groups', 'wa_templates', 'wa_messages', 'parent_families') then coalesce(
+          (select coalesce(d.old_data ->> 'name', d.old_data ->> 'title', nullif(d.old_data ->> 'full_name', ''), d.old_data ->> 'email', d.old_data ->> 'names', nullif(d.old_data ->> 'label', ''))
+             from audit_private.log d where d.table_name = l.table_name and d.action = 'delete' and d.row_key = l.row_key order by d.id desc limit 1),
+          l.row_key ->> 'id', l.row_key ->> 'key') end,
         l.student_id, l.staff_id, ''),
       'who_kind', case when l.student_id is not null then 'student' when l.staff_id is not null then 'staff' else '' end,
-      'item', g.name) order by l.id desc), '[]'), count(*) into found, n
+      'item', coalesce(g.name, case when l.table_name = 'grades' then
+        (select d.old_data ->> 'name' from audit_private.log d where d.table_name = 'grade_items' and d.action = 'delete' and d.row_key ->> 'id' = l.row_key ->> 'item_id' order by d.id desc limit 1) end)) order by l.id desc), '[]'), count(*) into found, n
   from page l
   left join public.students s on s.id = l.student_id
   left join public.staff t on t.id = l.staff_id

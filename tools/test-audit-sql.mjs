@@ -12,7 +12,10 @@ const EXTRA = `
   create table public.psych_sessions (id text primary key, student_id text not null, goal text not null default '');
   create schema homeroom_private;
   revoke all on schema homeroom_private from public, anon, authenticated;
-  create table homeroom_private.links (staff_id text primary key, token_hash bytea, last_used timestamptz);`;
+  create table homeroom_private.links (staff_id text primary key, token_hash bytea, last_used timestamptz);
+  create table public.user_groups (key text primary key, name text not null, perms text[] not null default '{}');
+  create table public.wa_templates (key text primary key, title text not null, body text not null default '');
+  create table public.wa_messages (id text primary key, names text not null default '', status text not null default 'queued');`;
 
 async function seeded({ audit = true } = {}) {
   const h = await freshDb();
@@ -245,4 +248,33 @@ test('who: المعلم في التكليفات، والأسرة في اعتما
   assert.equal((await list(h, { table: 'teacher_classes' })).rows[0].who, 'معلم');
   await h.root('select public.parents_save(null, $1, $2, $3)', ['أسرة التجربة', '0100', ['p1']]);
   assert.equal((await list(h, { table: 'parents_private.approvals' })).rows[0].who, 'أسرة التجربة');
+  for (const r of (await list(h, { table: 'parent_families' })).rows) assert.equal(r.who, 'أسرة التجربة');
+});
+
+test('who: ما ليس طالبًا ولا عاملًا يُعرف من مفتاحه', async () => {
+  const h = await seeded();
+  await h.owner(`insert into public.user_groups (key, name) values ('g1', 'المشرفون')`);
+  await h.owner(`insert into public.wa_templates (key, title) values ('absence', 'إبلاغ غياب')`);
+  await h.owner(`insert into public.wa_messages (id, names) values ('m1', 'ولي أمر أحمد')`);
+  const [{ id }] = await h.owner(`insert into public.grade_items (term, name, max_score) values ('الفصل الدراسي الأول', 'اختبار 1', 20) returning id`);
+  await h.asRootOwner(`update public.profiles set role = 'supervisor' where id = '${TEACHER}'`);
+  await h.asRootOwner(`update public.user_groups set perms = '{a}'`);
+  await h.asRootOwner(`update public.wa_templates set body = 'x'`);
+  await h.asRootOwner(`update public.wa_messages set status = 'sent'`);
+  await h.asRootOwner(`update public.sections set sort = 5`);
+  await h.asRootOwner(`update public.grade_items set max_score = 30`);
+  const who = async (table) => (await list(h, { table })).rows[0].who;
+  assert.equal(await who('profiles'), 'معلم');
+  assert.equal(await who('user_groups'), 'المشرفون');
+  assert.equal(await who('wa_templates'), 'إبلاغ غياب');
+  assert.equal(await who('wa_messages'), 'ولي أمر أحمد');
+  assert.equal(await who('sections'), 'الأول');
+  assert.equal(await who('grade_items'), 'اختبار 1');
+  // بعد الحذف يبقى الاسم من سطر الحذف، واسم البند في سطور درجاته
+  await h.asRootOwner(`insert into public.grades (item_id, student_id, subject, score) values ('${id}', 'p1', 'الرياضيات', 14)`);
+  await h.asRootOwner(`delete from public.grade_items where id = '${id}'`);
+  await h.asRootOwner(`delete from public.user_groups`);
+  for (const r of (await list(h, { table: 'grade_items' })).rows) assert.equal(r.who, 'اختبار 1');
+  for (const r of (await list(h, { table: 'user_groups' })).rows) assert.equal(r.who, 'المشرفون');
+  for (const r of (await list(h, { table: 'grades' })).rows) assert.equal(r.item, 'اختبار 1');
 });

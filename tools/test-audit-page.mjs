@@ -107,3 +107,9 @@ test('open: رد قديم متأخر لا يستبدل الأحدث', async () =
   const h = t.el('[data-list]').innerHTML;
   assert.ok(h.includes('الأحدث') && !h.includes('القديم'));
 });
+
+test('changes: ربط الحساب بعامل يظهر', () => {
+  const { A } = setup();
+  assert.deepEqual(plain(A.changes({ action: 'update', table_name: 'profiles', row_key: { id: 'u' }, old_data: { staff_id: null }, new_data: { staff_id: 'w1' } }, {})),
+    [{ label: 'سجل العامل', from: '—', to: 'w1' }]);
+});

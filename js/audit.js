@@ -17,7 +17,7 @@
     label: 'اسم الأسرة', family_id: 'الأسرة', link_off: 'الرابط ملغى',
     student_phone: 'هاتف الطالب', last_grade: 'آخر صف', prev_school: 'المدرسة السابقة', quran_parts: 'أجزاء القرآن', quran_level: 'مستوى القرآن', test_level: 'مستوى الاختبار', teams_status: 'حالة Teams', talents: 'المواهب', guardian_name: 'ولي الأمر', guardian_relation: 'صلة القرابة', guardian_id: 'هوية ولي الأمر', alt_phone: 'هاتف بديل',
     father_status: 'حالة الأب', father_job: 'عمل الأب', mother_job: 'عمل الأم', left_gaza_date: 'تاريخ مغادرة غزة', family_count: 'أفراد الأسرة', siblings_count: 'عدد الإخوة', martyr_relation: 'صلة الشهيد', neighborhood: 'الحي', war_injury: 'إصابة حرب', illness: 'مرض', disability: 'إعاقة', family_illness: 'أمراض الأسرة', financial_status: 'الوضع المادي', housing_status: 'السكن', rent: 'الإيجار', sponsorship: 'الكفالة', filled_by: 'عبّأه', review_notes: 'ملاحظات المراجعة',
-    housing_rent: 'إيجار السكن', prev_work_gaza: 'العمل السابق في غزة', prev_work_egypt: 'العمل السابق في مصر', experience_years: 'سنوات الخبرة', prev_grades: 'الصفوف السابقة', committee: 'اللجنة', marital_status: 'الحالة الاجتماعية', children_count: 'عدد الأبناء', supports_family: 'يعيل أسرة', health_condition: 'الحالة الصحية', martyr_in_family: 'شهيد في الأسرة', feedback: 'ملاحظات العامل'
+    housing_rent: 'إيجار السكن', prev_work_gaza: 'العمل السابق في غزة', prev_work_egypt: 'العمل السابق في مصر', experience_years: 'سنوات الخبرة', prev_grades: 'الصفوف السابقة', committee: 'اللجنة', marital_status: 'الحالة الاجتماعية', children_count: 'عدد الأبناء', supports_family: 'يعيل أسرة', health_condition: 'الحالة الصحية', martyr_in_family: 'شهيد في الأسرة', feedback: 'ملاحظات العامل', staff_id: 'سجل العامل'
   };
   var VALUES = { present: 'حاضر', absent: 'غائب', excused: 'بعذر', leave: 'إجازة', suspension: 'فصل مؤقت', late: 'تأخير', exit: 'مغادرة', violation: 'مخالفة', warning: 'إنذار',
     pending: 'بانتظار', approved: 'معتمد', rejected: 'مرفوض', cancelled: 'ملغى', edit: 'قيد الإعداد', draft: 'مسودة', review: 'للاعتماد', published: 'ظاهر للمعلم', days: 'أيام', periods: 'حصص',
@@ -46,7 +46,8 @@
     }
     var o = row.old_data || {}, n = row.new_data || {}, keys = Object.keys(row.action === 'delete' ? o : n);
     return keys.filter(function (k) {
-      if (HIDE.indexOf(k) > -1) return false;
+      // ربط الحساب بسجل عامل تغيير بذاته، لا تعريف بصاحب السطر
+      if (HIDE.indexOf(k) > -1 && !(k === 'staff_id' && row.table_name === 'profiles')) return false;
       if (row.action === 'update') return true;
       var v = row.action === 'delete' ? o[k] : n[k];   // الإضافة والحذف: القيم غير الفارغة وحدها
       return !(v === null || v === '' || (Array.isArray(v) && !v.length));
