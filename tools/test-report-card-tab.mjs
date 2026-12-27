@@ -35,10 +35,11 @@ function app() {
   };
   let page;
   const FG = {
-    S: { sb: { from }, assign: [], data: { sections: [{ id: 's1', name: 'شعبة' }], secById: { s1: { id: 's1', name: 'شعبة' } }, students: [{ id: 'u1', name: 'طالب', status: 'نشط', sectionId: 's1' }] } },
+    S: { sb: { from }, assign: [], data: { sections: [{ id: 's1', name: 'شعبة' }], secById: { s1: { id: 's1', name: 'شعبة', homeroomStaffId: 't1' } }, staffById: { t1: { name: 'منى علي حسن سالم' } }, students: [{ id: 'u1', name: 'طالب', status: 'نشط', sectionId: 's1' }] } },
     CFG: { SUBJECTS: [SUB], TERMS: [TERM], SCHOOL_YEAR: '2026/2027' },
     esc: String, n: String, el, has: (p) => p !== 'affairs.view', savers: [], register: (name, fn) => { page = fn; },
     printReport: (title, html) => printed.push(html),
+    AFF: { principal: () => 'سالم ناصر فهد القحطاني' },
   };
   const tabs = {};
   const context = {
@@ -105,4 +106,12 @@ test('فشل متأخر لتبويب الكشف لا يمحو شاشة الرص�
   await a.settle();
   assert.match(a.el('g-box').innerHTML, /value="60"/);
   assert.doesNotMatch(a.el('g-box').innerHTML, /تعذّر/);
+});
+
+test('خانة التوقيعات فيها اسم المربي والمدير ثلاثيًا قبله «أ.»', async () => {
+  const a = app(); await a.settle();
+  await a.open('card');
+  await a.print();
+  assert.match(a.printed[0], /مربي الصف<b>أ\. منى علي حسن<\/b>/);
+  assert.match(a.printed[0], /مدير المركز<b>أ\. سالم ناصر فهد<\/b>/);
 });

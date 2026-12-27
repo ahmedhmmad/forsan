@@ -260,6 +260,8 @@
   function cardHtml(stu, res, sec, absent, tableCls) {
     function num(v) { return v === null ? '—' : '<span class="num">' + fmt(v) + '</span>'; }
     function pct(v) { return v === null ? '—' : '<span class="num">' + fmt(v) + '%</span>'; }
+    var homeroom = F.S.data.staffById[sec.homeroomStaffId];
+    function sign(role, name) { return '<span>' + role + '<b>' + esc(F.RC.signName(name)) + '</b></span>'; }
     return '<section class="rc-page"><h2 class="rc-title">كشف درجات الطالب</h2>' +
       '<p class="rc-term">' + esc(sel.term + ' · العام الدراسي ' + F.CFG.SCHOOL_YEAR) + '</p>' +
       '<div class="rc-who"><span>الاسم: <b>' + esc(stu.name) + '</b></span><span>الشعبة: <b>' + esc(sec.name) + '</b></span></div>' +
@@ -268,7 +270,7 @@
       '</tbody></table>' +
       '<p class="rc-avg">المعدل العام: <b>' + pct(res.avg) + '</b>' + (res.avgLabel ? ' — ' + res.avgLabel[0] : '') + '</p>' +
       (absent ? '<p class="rc-absent">أيام الغياب منذ بداية العام: <b class="num">' + (absent[stu.id] || 0) + '</b></p>' : '') +
-      '<div class="rc-sign"><span>مربي الصف</span><span>مدير المركز</span></div></section>';
+      '<div class="rc-sign">' + sign('مربي الصف', homeroom ? homeroom.name : sec.homeroom) + sign('مدير المركز', F.AFF.principal()) + '</div></section>';
   }
   var UNSAVED = 'لم تُحفظ بعض الدرجات المرصودة بعد، فلا يُطبع الكشف. تأكد من الاتصال بالإنترنت وانتظر اكتمال الحفظ ثم أعد المحاولة.';
   // { ok, absent }؛ ok = false: في الرصد ما لم يُحفظ. في السحابة يُقرأ من القاعدة في كل مرة، لا من الذاكرة.

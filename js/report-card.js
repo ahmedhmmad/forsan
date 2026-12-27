@@ -28,5 +28,17 @@
     return { rows: rows, avg: avg, avgLabel: avg === null ? null : label(avg), missing: missing };
   }
 
-  FG.RC = { label: label, compute: compute };
+  // اسم التوقيع: «أ.» ثم أول ثلاثة أجزاء، والاسم المركّب (عبد الله، أبو زيد، نور الدين) جزء واحد
+  function signName(name) {
+    var words = String(name || '').replace(/^\s*(أ\s*[.\/]|الأستاذة?\s)/, '').split(/\s+/).filter(Boolean), parts = [];
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (/^(عبد|أبو|ابو|أم)$/.test(w) && i + 1 < words.length) w += ' ' + words[++i];
+      if (/^(الدين|الله)$/.test(words[i + 1] || '')) w += ' ' + words[++i];
+      parts.push(w);
+    }
+    return parts.length ? 'أ. ' + parts.slice(0, 3).join(' ') : '';
+  }
+
+  FG.RC = { label: label, compute: compute, signName: signName };
 })();

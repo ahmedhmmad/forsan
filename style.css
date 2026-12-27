@@ -291,6 +291,8 @@ table.g td.nm { min-width: 230px; white-space: nowrap; }
 .rc-avg { font-size: 15px; margin: 12px 0 4px; }
 .rc-absent { margin: 4px 0; }
 .rc-sign { display: flex; justify-content: space-between; padding: 0 12mm; margin: 14mm 0 10mm; font-weight: 700; break-inside: avoid; }
+.rc-sign span { text-align: center; }
+.rc-sign b { display: block; margin-top: 2mm; }
 .rc-sheet .pr-title:empty { display: none; }
 .rc-sheet .rc-page + .rc-page { break-before: page; }
 
